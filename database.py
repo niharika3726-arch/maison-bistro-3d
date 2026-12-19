@@ -1,21 +1,38 @@
-"""SQLite database layer with safe additive migrations and integer minor-unit money columns."""
+"""SQLite database layer with SQLite-compatible additive migrations, dining sessions, and revocable auth."""
 
 import os
 import sqlite3
 from pathlib import Path
 from typing import Any, Dict, List, Set
 
-from security import hash_password
+from security import hash_password, normalize_phone
 
-DB_PATH = Path(os.getenv("MAISON_DB_PATH", str(Path(__file__).resolve().parent / "maison_bistro.db")))
+DB_PATH = Path(
+    os.getenv("MAISON_DB_PATH", str(Path(__file__).resolve().parent / "maison_bistro.db"))
+)
 
 
 def get_connection() -> sqlite3.Connection:
+    DB_PATH.parent.mkdir(parents=True, exist_ok=True)
     conn = sqlite3.connect(DB_PATH, timeout=15.0)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA journal_mode = WAL;")
     return conn
+
+
+def backup_db(destination) -> Path:
+    """Create a consistent online SQLite backup using SQLite's backup API."""
+    destination = Path(destination)
+    destination.parent.mkdir(parents=True, exist_ok=True)
+    src = get_connection()
+    dst = sqlite3.connect(destination)
+    try:
+        src.backup(dst)
+    finally:
+        dst.close()
+        src.close()
+    return destination
 
 
 def _table_columns(cur: sqlite3.Cursor, table_name: str) -> Set[str]:
@@ -43,6 +60,12 @@ def init_db() -> None:
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         );
 
+        CREATE TABLE IF NOT EXISTS revoked_sessions (
+            jti TEXT PRIMARY KEY,
+            exp INTEGER NOT NULL,
+            revoked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        );
+
         CREATE TABLE IF NOT EXISTS restaurant_tables (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             slug TEXT UNIQUE NOT NULL,
@@ -50,6 +73,18 @@ def init_db() -> None:
             capacity INTEGER NOT NULL DEFAULT 4,
             seating_area TEXT NOT NULL DEFAULT 'Oak Dining Room',
             is_active INTEGER NOT NULL DEFAULT 1
+        );
+
+        CREATE TABLE IF NOT EXISTS dining_sessions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            session_id TEXT UNIQUE NOT NULL,
+            table_id INTEGER NOT NULL,
+            table_slug TEXT NOT NULL,
+            table_label TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            closed_at TIMESTAMP,
+            FOREIGN KEY (table_id) REFERENCES restaurant_tables(id) ON DELETE CASCADE
         );
 
         CREATE TABLE IF NOT EXISTS categories (
@@ -96,8 +131,9 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS orders (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             order_number TEXT UNIQUE NOT NULL,
-            idempotency_key TEXT UNIQUE,
+            idempotency_key TEXT,
             session_id TEXT NOT NULL,
+            table_id INTEGER,
             table_number TEXT NOT NULL DEFAULT 'Table 14',
             subtotal REAL NOT NULL,
             tax REAL NOT NULL,
@@ -111,7 +147,8 @@ def init_db() -> None:
             payment_status TEXT NOT NULL DEFAULT 'PAY_AT_TABLE',
             status TEXT NOT NULL DEFAULT 'PENDING',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
-            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+            updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            FOREIGN KEY (table_id) REFERENCES restaurant_tables(id) ON DELETE SET NULL
         );
 
         CREATE TABLE IF NOT EXISTS order_items (
@@ -136,6 +173,7 @@ def init_db() -> None:
             status TEXT NOT NULL DEFAULT 'PENDING',
             raw_reference TEXT DEFAULT '',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+            updated_at TIMESTAMP,
             FOREIGN KEY (order_id) REFERENCES orders(id) ON DELETE CASCADE
         );
 
@@ -143,9 +181,11 @@ def init_db() -> None:
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             guest_name TEXT NOT NULL,
             guest_phone TEXT NOT NULL DEFAULT '',
+            guest_phone_normalized TEXT NOT NULL DEFAULT '',
             party_size INTEGER NOT NULL CHECK(party_size >= 1 AND party_size <= 16),
             reservation_date TEXT NOT NULL,
             reservation_time TEXT NOT NULL,
+            duration_minutes INTEGER NOT NULL DEFAULT 90,
             table_id INTEGER,
             seating_preference TEXT DEFAULT 'Oak Dining Room',
             special_requests TEXT DEFAULT '',
@@ -157,41 +197,75 @@ def init_db() -> None:
         """
     )
 
-    # Safe additive migrations for older SQLite databases (preserves existing data)
+    # SQLite-compatible additive migrations (NEVER uses UNIQUE or non-constant DEFAULT in ALTER TABLE)
     _add_column_if_missing(cur, "menu_items", "price_minor", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(cur, "menu_items", "is_veg", "INTEGER NOT NULL DEFAULT 1")
     _add_column_if_missing(cur, "menu_items", "allergens", "TEXT DEFAULT ''")
     _add_column_if_missing(cur, "menu_items", "is_available", "INTEGER NOT NULL DEFAULT 1")
     _add_column_if_missing(cur, "menu_items", "image_url", "TEXT NOT NULL DEFAULT '/static/images/pasta.png'")
 
-    _add_column_if_missing(cur, "orders", "idempotency_key", "TEXT UNIQUE")
+    _add_column_if_missing(cur, "orders", "idempotency_key", "TEXT")
+    _add_column_if_missing(cur, "orders", "table_id", "INTEGER")
     _add_column_if_missing(cur, "orders", "subtotal_minor", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(cur, "orders", "tax_minor", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(cur, "orders", "tip_minor", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(cur, "orders", "total_minor", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(cur, "orders", "payment_status", "TEXT NOT NULL DEFAULT 'PAY_AT_TABLE'")
-    _add_column_if_missing(cur, "orders", "updated_at", "TIMESTAMP DEFAULT CURRENT_TIMESTAMP")
+    _add_column_if_missing(cur, "orders", "updated_at", "TIMESTAMP")
 
     _add_column_if_missing(cur, "order_items", "unit_price_minor", "INTEGER NOT NULL DEFAULT 0")
     _add_column_if_missing(cur, "order_items", "notes", "TEXT DEFAULT ''")
 
+    _add_column_if_missing(cur, "payments", "updated_at", "TIMESTAMP")
+
     _add_column_if_missing(cur, "reservations", "guest_phone", "TEXT NOT NULL DEFAULT ''")
+    _add_column_if_missing(cur, "reservations", "guest_phone_normalized", "TEXT NOT NULL DEFAULT ''")
+    _add_column_if_missing(cur, "reservations", "duration_minutes", "INTEGER NOT NULL DEFAULT 90")
     _add_column_if_missing(cur, "reservations", "table_id", "INTEGER")
     _add_column_if_missing(cur, "reservations", "status", "TEXT NOT NULL DEFAULT 'CONFIRMED'")
 
-    # Backfill integer minor units for any legacy rows where price_minor == 0
-    cur.execute("UPDATE menu_items SET price_minor = CAST(ROUND(price * 100) AS INTEGER) WHERE price_minor = 0 AND price > 0")
-    cur.execute("UPDATE orders SET subtotal_minor = CAST(ROUND(subtotal * 100) AS INTEGER), tax_minor = CAST(ROUND(tax * 100) AS INTEGER), tip_minor = CAST(ROUND(tip_amount * 100) AS INTEGER), total_minor = CAST(ROUND(total * 100) AS INTEGER) WHERE total_minor = 0 AND total > 0")
-    cur.execute("UPDATE order_items SET unit_price_minor = CAST(ROUND(unit_price * 100) AS INTEGER) WHERE unit_price_minor = 0 AND unit_price > 0")
+    # Backfill integer minor units & timestamps for legacy rows (preserves all existing records)
+    cur.execute(
+        "UPDATE menu_items SET price_minor = CAST(ROUND(price * 100) AS INTEGER) WHERE price_minor = 0 AND price > 0"
+    )
+    cur.execute(
+        """
+        UPDATE orders
+        SET subtotal_minor = CAST(ROUND(subtotal * 100) AS INTEGER),
+            tax_minor = CAST(ROUND(tax * 100) AS INTEGER),
+            tip_minor = CAST(ROUND(tip_amount * 100) AS INTEGER),
+            total_minor = CAST(ROUND(total * 100) AS INTEGER)
+        WHERE total_minor = 0 AND total > 0
+        """
+    )
+    cur.execute("UPDATE orders SET updated_at = created_at WHERE updated_at IS NULL")
+    cur.execute(
+        "UPDATE order_items SET unit_price_minor = CAST(ROUND(unit_price * 100) AS INTEGER) WHERE unit_price_minor = 0 AND unit_price > 0"
+    )
 
-    # Performance indexes
+    # Backfill normalized phones on legacy reservations
+    legacy_res = cur.execute(
+        "SELECT id, guest_phone FROM reservations WHERE guest_phone_normalized = '' AND guest_phone != ''"
+    ).fetchall()
+    for r in legacy_res:
+        cur.execute(
+            "UPDATE reservations SET guest_phone_normalized = ? WHERE id = ?",
+            (normalize_phone(r["guest_phone"]), r["id"]),
+        )
+
+    # Performance & integrity indexes (including session-scoped idempotency uniqueness)
     cur.executescript(
         """
         CREATE INDEX IF NOT EXISTS idx_cart_session ON cart_items(session_id);
         CREATE INDEX IF NOT EXISTS idx_orders_session_created ON orders(session_id, created_at DESC);
         CREATE INDEX IF NOT EXISTS idx_orders_status ON orders(status);
+        CREATE UNIQUE INDEX IF NOT EXISTS idx_orders_session_idem
+            ON orders(session_id, idempotency_key)
+            WHERE idempotency_key IS NOT NULL;
         CREATE INDEX IF NOT EXISTS idx_reservations_slot ON reservations(reservation_date, reservation_time, status);
+        CREATE INDEX IF NOT EXISTS idx_reservations_phone ON reservations(guest_phone_normalized, reservation_date);
         CREATE INDEX IF NOT EXISTS idx_menu_category ON menu_items(category_id, is_available);
+        CREATE INDEX IF NOT EXISTS idx_dining_sessions_table ON dining_sessions(table_slug, is_active);
         """
     )
 
@@ -208,19 +282,25 @@ def init_db() -> None:
             ],
         )
 
-    # Seed default staff users ONLY if env vars are provided (no hardcoded production creds)
-    if cur.execute("SELECT COUNT(*) FROM users").fetchone()[0] == 0:
-        admin_pw = os.getenv("MAISON_ADMIN_PASSWORD", "")
-        kitchen_pw = os.getenv("MAISON_KITCHEN_PASSWORD", "")
-        if admin_pw:
+    # Seed env-configured staff accounts individually (works even if other users already exist)
+    admin_pw = os.getenv("MAISON_ADMIN_PASSWORD", "").strip()
+    admin_user = os.getenv("MAISON_ADMIN_USERNAME", "admin").strip().lower()
+    if admin_pw and admin_user:
+        exists = cur.execute("SELECT id FROM users WHERE username = ?", (admin_user,)).fetchone()
+        if not exists:
             cur.execute(
                 "INSERT INTO users (username, password_hash, role, display_name) VALUES (?, ?, 'admin', 'Restaurant Manager')",
-                (os.getenv("MAISON_ADMIN_USERNAME", "admin"), hash_password(admin_pw)),
+                (admin_user, hash_password(admin_pw)),
             )
-        if kitchen_pw:
+
+    kitchen_pw = os.getenv("MAISON_KITCHEN_PASSWORD", "").strip()
+    kitchen_user = os.getenv("MAISON_KITCHEN_USERNAME", "kitchen").strip().lower()
+    if kitchen_pw and kitchen_user:
+        exists = cur.execute("SELECT id FROM users WHERE username = ?", (kitchen_user,)).fetchone()
+        if not exists:
             cur.execute(
                 "INSERT INTO users (username, password_hash, role, display_name) VALUES (?, ?, 'kitchen', 'Head Chef')",
-                (os.getenv("MAISON_KITCHEN_USERNAME", "kitchen"), hash_password(kitchen_pw)),
+                (kitchen_user, hash_password(kitchen_pw)),
             )
 
     # Seed menu categories and items ONLY if empty (never wipe existing production records!)
@@ -238,9 +318,7 @@ def init_db() -> None:
 
     if cur.execute("SELECT COUNT(*) FROM menu_items").fetchone()[0] == 0:
         cat_map = {row["slug"]: row["id"] for row in cur.execute("SELECT id, slug FROM categories").fetchall()}
-        # Prices stored in INR (e.g., 420.00 -> 42000 minor paise)
         menu_seed = [
-            # (cat, name, desc, price, tag, is_veg, allergens, model, image, accent, featured)
             ("starters", "Heirloom Burrata & Basil Oil", "Creamy burrata, charred cherry tomatoes, micro basil, aged balsamic pearls.", 480.00, "Vegetarian", 1, "Dairy", "salad_bowl", "/static/images/burrata.png", "#7a9a7e", 1),
             ("starters", "Hand-Cut Beef Tartare", "Cornichon, shallot, cured egg yolk, smoked aioli, toasted brioche.", 620.00, "Chef's Pick", 0, "Egg, Gluten", "tartare_plate", "/static/images/burrata.png", "#a85c4f", 0),
             ("starters", "Hokkaido Scallop Crudo", "Yuzu kosho vinaigrette, crisp radish, cold-pressed herb oil, sea fennel.", 690.00, "Gluten-Free", 0, "Shellfish", "crudo_plate", "/static/images/seabass.png", "#d4a359", 0),

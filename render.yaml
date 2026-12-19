@@ -1,23 +1,48 @@
 services:
   - type: web
-    name: maison-bistro-3d
+    name: maison-bistro
     runtime: python
     buildCommand: pip install -r requirements.txt
     startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
     healthCheckPath: /api/health
-    plan: free
+    # NOTE: SQLite on Render Free tier uses an ephemeral filesystem.
+    # For durable production persistence on Render Starter+, attach a Persistent Disk
+    # mounted at /var/data and set MAISON_DB_PATH=/var/data/maison_bistro.db
+    # (or migrate to managed PostgreSQL).
     envVars:
+      - key: PYTHON_VERSION
+        value: "3.11.9"
       - key: MAISON_ENV
-        value: production
+        value: "production"
+      - key: MAISON_TRUST_PROXY
+        value: "true"
       - key: MAISON_SECRET_KEY
         generateValue: true
-      - key: MAISON_CURRENCY
-        value: INR
+      - key: MAISON_ADMIN_PASSWORD
+        sync: false
+      - key: MAISON_KITCHEN_PASSWORD
+        sync: false
+      - key: MAISON_BRAND_NAME
+        value: "Maison Bistro"
+      - key: MAISON_TIMEZONE
+        value: "Asia/Kolkata"
+      - key: MAISON_CURRENCY_CODE
+        value: "INR"
       - key: MAISON_CURRENCY_SYMBOL
         value: "₹"
       - key: MAISON_TAX_RATE
         value: "0.05"
-      - key: MAISON_TIMEZONE
-        value: Asia/Kolkata
-      - key: MAISON_COOKIE_SECURE
-        value: "true"
+      - key: MAISON_TAX_LABEL
+        value: "Tax (GST 5%)"
+      - key: MAISON_OPEN_TIME
+        value: "08:00"
+      - key: MAISON_CLOSE_TIME
+        value: "22:30"
+      - key: MAISON_RESERVATION_DURATION_MIN
+        value: "90"
+      - key: MAISON_ADDRESS
+        sync: false
+      - key: MAISON_PHONE_DISPLAY
+        sync: false
+      - key: MAISON_WHATSAPP_NUMBER
+        sync: false

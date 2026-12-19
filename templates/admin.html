@@ -28,7 +28,7 @@
       color: var(--text);
       padding: 24px;
     }
-    .container { max-width: 1240px; margin: 0 auto; }
+    .container { max-width: 1260px; margin: 0 auto; }
     .topbar {
       display: flex;
       justify-content: space-between;
@@ -61,10 +61,25 @@
       cursor: pointer;
       text-decoration: none;
     }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
     .btn-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-ok { background: var(--ok); color: #fff; border-color: var(--ok); }
     .btn-sm { padding: 5px 10px; font-size: 12px; }
     .btn-danger { color: #b42318; border-color: rgba(180, 35, 24, 0.3); }
-    .btn:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .btn:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .banner {
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      margin-bottom: 16px;
+      font-size: 13.5px;
+      background: rgba(180, 35, 24, 0.1);
+      border: 1px solid rgba(180, 35, 24, 0.3);
+      color: #912018;
+    }
     .filters {
       display: flex;
       flex-wrap: wrap;
@@ -76,7 +91,7 @@
       padding: 14px 16px;
       margin-bottom: 20px;
     }
-    .filters label {
+    .filters label, .staff-form label {
       display: flex;
       flex-direction: column;
       gap: 4px;
@@ -84,27 +99,30 @@
       font-weight: 600;
       color: var(--muted);
     }
-    .filters input {
+    .filters input, .staff-form input, .staff-form select, .status-select {
       padding: 8px 10px;
       border-radius: 8px;
       border: 1px solid var(--border);
       font-family: inherit;
       font-size: 13px;
+      background: #fff;
+      color: var(--text);
     }
     .kpi-grid {
       display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-      gap: 16px;
+      grid-template-columns: repeat(auto-fit, minmax(200px, 1fr));
+      gap: 14px;
       margin-bottom: 22px;
     }
     .kpi-card {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 16px;
-      padding: 18px 20px;
+      padding: 16px 18px;
     }
-    .kpi-label { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
-    .kpi-value { font-family: "Cormorant Garamond", serif; font-size: 34px; font-weight: 700; margin-top: 4px; }
+    .kpi-label { font-size: 11.5px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+    .kpi-value { font-family: "Cormorant Garamond", serif; font-size: 32px; font-weight: 700; margin-top: 4px; }
+    .kpi-sub { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .panels {
       display: grid;
       grid-template-columns: 1fr 1fr;
@@ -118,6 +136,7 @@
       padding: 20px;
       overflow-x: auto;
     }
+    .panel.full { grid-column: 1 / -1; }
     .panel h2 { font-family: "Cormorant Garamond", serif; font-size: 26px; margin: 0 0 12px; }
     .row {
       display: flex;
@@ -129,6 +148,7 @@
       font-size: 13.5px;
     }
     .row:last-child { border-bottom: none; }
+    .row-actions { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
     .muted { font-size: 12px; color: var(--muted); }
     .pill {
       display: inline-block;
@@ -139,11 +159,37 @@
       background: rgba(145, 108, 72, 0.14);
     }
     .pill.CANCELLED { background: rgba(180, 35, 24, 0.12); color: #b42318; }
-    .pill.CONFIRMED { background: rgba(27, 138, 70, 0.12); color: var(--ok); }
+    .pill.CONFIRMED, .pill.PAID { background: rgba(27, 138, 70, 0.12); color: var(--ok); }
     .table-wrap { overflow-x: auto; }
     table { width: 100%; border-collapse: collapse; font-size: 13px; }
     th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
     th { font-size: 11.5px; text-transform: uppercase; color: var(--muted); }
+    .pager {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 12px;
+      font-size: 12.5px;
+      color: var(--muted);
+    }
+    .staff-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
+      gap: 10px;
+      align-items: end;
+      margin-bottom: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px dashed var(--border);
+    }
+    .inline-edit {
+      margin-top: 8px;
+      padding: 10px;
+      border-radius: 10px;
+      background: rgba(145, 108, 72, 0.08);
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+      gap: 8px;
+    }
     @media (max-width: 860px) { .panels { grid-template-columns: 1fr; } }
   </style>
 </head>
@@ -156,9 +202,14 @@
       </div>
       <div class="topbar-actions">
         <a href="/kitchen" class="btn">Kitchen Display</a>
-        <a href="/api/admin/export/orders.csv" class="btn">Export Orders CSV</a>
+        <a href="/api/admin/export/orders.csv" class="btn" id="btn-export-csv">Export Orders CSV</a>
         <button type="button" class="btn" id="btn-logout">Sign Out</button>
       </div>
+    </div>
+
+    <div class="banner" id="error-banner" role="alert">
+      <span id="error-text"></span>
+      <button type="button" class="btn btn-sm" id="btn-retry">Retry</button>
     </div>
 
     <form class="filters" id="filter-form">
@@ -175,33 +226,80 @@
       <button type="button" class="btn" id="btn-reset">Reset</button>
     </form>
 
-    <div class="kpi-grid" id="kpi-grid"></div>
+    <div class="kpi-grid" id="kpi-grid">
+      <div class="kpi-card"><div class="kpi-label">Loading</div><div class="kpi-value">...</div></div>
+    </div>
 
     <div class="panels">
       <div class="panel">
         <h2>Top Ordered Dishes</h2>
-        <div id="top-dishes"></div>
+        <div id="top-dishes"><p class="muted">Loading...</p></div>
       </div>
       <div class="panel">
         <h2>Table Reservations</h2>
-        <div id="reservations-list"></div>
+        <div id="reservations-list"><p class="muted">Loading...</p></div>
       </div>
     </div>
 
     <div class="panels">
       <div class="panel">
-        <h2>Recent Orders</h2>
-        <div class="table-wrap" id="recent-orders"></div>
+        <h2>Recent Orders &amp; Pay-at-Table Settlement</h2>
+        <div class="table-wrap" id="recent-orders"><p class="muted">Loading...</p></div>
+        <div class="pager" id="orders-pager"></div>
       </div>
       <div class="panel">
-        <h2>Menu Availability</h2>
-        <div id="menu-list"></div>
+        <h2>Menu Management</h2>
+        <div id="menu-list"><p class="muted">Loading...</p></div>
+      </div>
+    </div>
+
+    <div class="panels">
+      <div class="panel full">
+        <h2>Active Tables &amp; QR Session Rotation</h2>
+        <p class="muted" style="margin-top:0;">Rotate a table&rsquo;s QR dining session when guests leave so the next party starts with a clean, isolated cart and order history.</p>
+        <div id="tables-list"><p class="muted">Loading tables...</p></div>
+      </div>
+    </div>
+
+    <div class="panels">
+      <div class="panel full">
+        <h2>Staff Accounts (RBAC)</h2>
+        <form class="staff-form" id="staff-form">
+          <label>Username
+            <input type="text" id="staff-username" required minlength="3" maxlength="40" placeholder="e.g. chef.rohan" />
+          </label>
+          <label>Display Name
+            <input type="text" id="staff-display" required minlength="2" maxlength="80" placeholder="Rohan Verma" />
+          </label>
+          <label>Role
+            <select id="staff-role">
+              <option value="kitchen">Kitchen Staff</option>
+              <option value="admin">Admin</option>
+            </select>
+          </label>
+          <label>Password (8+ chars)
+            <input type="password" id="staff-password" required minlength="8" maxlength="128" placeholder="Strong password" />
+          </label>
+          <button type="submit" class="btn btn-accent">Create Account</button>
+        </form>
+        <div class="muted" id="staff-feedback" style="margin-bottom:10px;"></div>
+        <div id="staff-list"><p class="muted">Loading staff accounts...</p></div>
       </div>
     </div>
   </div>
 
   <script>
     let latestData = null;
+    let currentPage = 1;
+    const PAGE_SIZE = 20;
+    const ALLOWED_TRANSITIONS = {
+      PENDING: ["CONFIRMED", "CANCELLED"],
+      CONFIRMED: ["PREPARING", "CANCELLED"],
+      PREPARING: ["READY", "CANCELLED"],
+      READY: ["COMPLETED", "CANCELLED"],
+      COMPLETED: [],
+      CANCELLED: [],
+    };
 
     function escapeHtml(val) {
       return String(val == null ? "" : val)
@@ -212,28 +310,58 @@
         .replace(/'/g, "&#39;");
     }
 
+    function showError(msg) {
+      document.getElementById("error-text").textContent = msg;
+      document.getElementById("error-banner").style.display = "flex";
+    }
+
+    function clearError() {
+      document.getElementById("error-banner").style.display = "none";
+    }
+
+    function updateExportLink() {
+      const params = new URLSearchParams();
+      const df = document.getElementById("date-from").value;
+      const dt = document.getElementById("date-to").value;
+      if (df) params.set("date_from", df);
+      if (dt) params.set("date_to", dt);
+      const q = params.toString();
+      document.getElementById("btn-export-csv").href = "/api/admin/export/orders.csv" + (q ? `?${q}` : "");
+    }
+
     function render() {
       if (!latestData) return;
       const data = latestData;
       const sym = data.currency_symbol || "₹";
-      const q = (document.getElementById("search-input").value || "").trim().toLowerCase();
 
       document.getElementById("kpi-grid").innerHTML = `
-        <div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-value">${escapeHtml(sym)}${Number(data.total_revenue || 0).toFixed(2)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Confirmed Orders</div><div class="kpi-value">${Number(data.total_orders || 0)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Average Check</div><div class="kpi-value">${escapeHtml(sym)}${Number(data.avg_check || 0).toFixed(2)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Reservations</div><div class="kpi-value">${(data.reservations || []).length}</div></div>
+        <div class="kpi-card">
+          <div class="kpi-label">Collected Revenue (Paid)</div>
+          <div class="kpi-value">${escapeHtml(sym)}${Number(data.collected_revenue || 0).toFixed(2)}</div>
+          <div class="kpi-sub">${Number(data.paid_orders || 0)} paid of ${Number(data.total_orders || 0)} non-cancelled orders</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Unpaid Order Value</div>
+          <div class="kpi-value">${escapeHtml(sym)}${Number(data.unpaid_order_value || 0).toFixed(2)}</div>
+          <div class="kpi-sub">Pending pay-at-table settlement</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Avg Paid Check</div>
+          <div class="kpi-value">${escapeHtml(sym)}${Number(data.avg_check || 0).toFixed(2)}</div>
+          <div class="kpi-sub">Calculated on settled orders</div>
+        </div>
+        <div class="kpi-card">
+          <div class="kpi-label">Reservations</div>
+          <div class="kpi-value">${Number(data.confirmed_reservations || 0)} / ${Number(data.total_reservations || 0)}</div>
+          <div class="kpi-sub">Confirmed / Total in range (${Number(data.cancelled_reservations || 0)} cancelled)</div>
+        </div>
       `;
 
       document.getElementById("top-dishes").innerHTML = (data.top_dishes || []).length
         ? data.top_dishes.map((d) => `<div class="row"><span>${escapeHtml(d.item_name)}</span><strong>${Number(d.total_qty)} sold</strong></div>`).join("")
-        : "<p class='muted'>No orders recorded yet.</p>";
+        : "<p class='muted'>No orders recorded in this range.</p>";
 
-      const reservations = (data.reservations || []).filter((r) => {
-        if (!q) return true;
-        return [r.guest_name, r.guest_phone, r.confirmation_code, r.reservation_date]
-          .some((f) => String(f || "").toLowerCase().includes(q));
-      });
+      const reservations = data.reservations || [];
       document.getElementById("reservations-list").innerHTML = reservations.length
         ? reservations.map((r) => {
             const digits = String(r.guest_phone || "").replace(/\D/g, "");
@@ -260,45 +388,140 @@
           const code = btn.dataset.cancelRes;
           const res = await fetch(`/api/reservations/${encodeURIComponent(code)}/cancel`, { method: "PATCH" });
           if (res.ok) loadAdmin();
+          else showError(`Could not cancel reservation ${code}.`);
         });
       });
 
-      const orders = (data.recent_orders || []).filter((o) => {
-        if (!q) return true;
-        return [o.order_number, o.table_number, o.status, o.payment_status]
-          .some((f) => String(f || "").toLowerCase().includes(q));
-      });
+      const orders = data.recent_orders || [];
       document.getElementById("recent-orders").innerHTML = orders.length
         ? `<table>
             <thead><tr><th>Order</th><th>Table</th><th>Total</th><th>Status</th><th>Payment</th></tr></thead>
             <tbody>
-              ${orders.map((o) => `
+              ${orders.map((o) => {
+                const nextOpts = [o.status, ...(ALLOWED_TRANSITIONS[o.status] || [])];
+                const isPaid = o.payment_status === "PAID";
+                return `
                 <tr>
                   <td><strong>${escapeHtml(o.order_number)}</strong></td>
                   <td>${escapeHtml(o.table_number)}</td>
                   <td>${escapeHtml(sym)}${Number(o.total || 0).toFixed(2)}</td>
-                  <td><span class="pill ${escapeHtml(o.status)}">${escapeHtml(o.status)}</span></td>
-                  <td>${escapeHtml(o.payment_status || "PAY_AT_TABLE")}</td>
+                  <td>
+                    <select class="status-select" data-order-status="${escapeHtml(o.order_number)}" aria-label="Order status for ${escapeHtml(o.order_number)}" ${nextOpts.length <= 1 ? "disabled" : ""}>
+                      ${nextOpts.map((st) => `<option value="${st}" ${o.status === st ? "selected" : ""}>${st}</option>`).join("")}
+                    </select>
+                  </td>
+                  <td>
+                    <span class="pill ${isPaid ? "PAID" : ""}">${escapeHtml(o.payment_status || "PAY_AT_TABLE")}</span>
+                    ${(!isPaid && o.status !== "CANCELLED") ? `<button type="button" class="btn btn-sm btn-ok" data-mark-paid="${escapeHtml(o.order_number)}" style="margin-left:4px;">Mark Paid</button>` : ""}
+                  </td>
                 </tr>
-              `).join("")}
+              `;
+              }).join("")}
             </tbody>
           </table>`
         : "<p class='muted'>No matching orders.</p>";
 
+      const totalFiltered = Number(data.orders_total_filtered || 0);
+      const totalPages = Math.max(1, Math.ceil(totalFiltered / PAGE_SIZE));
+      document.getElementById("orders-pager").innerHTML = `
+        <span>Page ${currentPage} of ${totalPages} (${totalFiltered} orders)</span>
+        <div class="row-actions">
+          <button type="button" class="btn btn-sm" id="btn-prev-orders" ${currentPage <= 1 ? "disabled" : ""}>Prev</button>
+          <button type="button" class="btn btn-sm" id="btn-next-orders" ${currentPage >= totalPages ? "disabled" : ""}>Next</button>
+        </div>
+      `;
+      const prevBtn = document.getElementById("btn-prev-orders");
+      const nextBtn = document.getElementById("btn-next-orders");
+      if (prevBtn) prevBtn.addEventListener("click", () => { if (currentPage > 1) { currentPage--; loadAdmin(); } });
+      if (nextBtn) nextBtn.addEventListener("click", () => { if (currentPage < totalPages) { currentPage++; loadAdmin(); } });
+
+      document.querySelectorAll("[data-order-status]").forEach((sel) => {
+        sel.addEventListener("change", async () => {
+          const orderNum = sel.dataset.orderStatus;
+          const res = await fetch(`/api/orders/${encodeURIComponent(orderNum)}/status`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ status: sel.value }),
+          });
+          if (res.ok) loadAdmin();
+          else {
+            const d = await res.json().catch(() => ({}));
+            showError(d.detail || `Invalid status transition for ${orderNum}.`);
+            loadAdmin();
+          }
+        });
+      });
+
+      document.querySelectorAll("[data-mark-paid]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const orderNum = btn.dataset.markPaid;
+          const res = await fetch(`/api/orders/${encodeURIComponent(orderNum)}/payment`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ payment_status: "PAID" }),
+          });
+          if (res.ok) loadAdmin();
+          else {
+            const d = await res.json().catch(() => ({}));
+            showError(d.detail || `Could not mark ${orderNum} as paid.`);
+          }
+        });
+      });
+
       const menuItems = data.menu_items || [];
       document.getElementById("menu-list").innerHTML = menuItems.length
         ? menuItems.map((m) => `
-            <div class="row">
-              <div>
-                <strong>${escapeHtml(m.name)}</strong>
-                <div class="muted">${escapeHtml(sym)}${Number(m.price || 0).toFixed(2)} &bull; ${m.is_veg ? "Veg" : "Non-Veg"}</div>
+            <div class="row" style="flex-direction:column;align-items:stretch;">
+              <div style="display:flex;justify-content:space-between;align-items:center;gap:8px;">
+                <div>
+                  <strong>${escapeHtml(m.name)}</strong>
+                  <div class="muted">${escapeHtml(sym)}${Number(m.price || 0).toFixed(2)} &bull; ${m.is_veg ? "Veg" : "Non-Veg"}</div>
+                </div>
+                <div class="row-actions">
+                  <button type="button" class="btn btn-sm" data-edit-menu="${Number(m.id)}">Edit</button>
+                  <button type="button" class="btn btn-sm ${m.is_available ? "" : "btn-danger"}" data-toggle-id="${Number(m.id)}" data-next="${m.is_available ? "0" : "1"}">
+                    ${m.is_available ? "Available" : "Unavailable"}
+                  </button>
+                </div>
               </div>
-              <button type="button" class="btn btn-sm ${m.is_available ? "" : "btn-danger"}" data-toggle-id="${Number(m.id)}" data-next="${m.is_available ? "0" : "1"}">
-                ${m.is_available ? "Available" : "Unavailable"}
-              </button>
+              <form class="inline-edit" id="edit-form-${Number(m.id)}" style="display:none;" data-save-menu="${Number(m.id)}">
+                <input type="text" name="name" value="${escapeHtml(m.name)}" required aria-label="Dish name" />
+                <input type="number" name="price" step="0.01" min="0.01" value="${Number(m.price || 0).toFixed(2)}" required aria-label="Dish price" />
+                <input type="text" name="allergens" value="${escapeHtml(m.allergens || "")}" placeholder="Allergens" aria-label="Allergens" />
+                <button type="submit" class="btn btn-sm btn-accent">Save</button>
+              </form>
             </div>
           `).join("")
         : "<p class='muted'>No menu items loaded.</p>";
+
+      document.querySelectorAll("[data-edit-menu]").forEach((btn) => {
+        btn.addEventListener("click", () => {
+          const form = document.getElementById(`edit-form-${btn.dataset.editMenu}`);
+          if (form) form.style.display = form.style.display === "none" ? "grid" : "none";
+        });
+      });
+
+      document.querySelectorAll("[data-save-menu]").forEach((form) => {
+        form.addEventListener("submit", async (e) => {
+          e.preventDefault();
+          const id = form.dataset.saveMenu;
+          const fd = new FormData(form);
+          const res = await fetch(`/api/admin/menu/${id}`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              name: String(fd.get("name") || "").trim(),
+              price: parseFloat(fd.get("price")),
+              allergens: String(fd.get("allergens") || "").trim(),
+            }),
+          });
+          if (res.ok) loadAdmin();
+          else {
+            const d = await res.json().catch(() => ({}));
+            showError(d.detail || "Could not save menu item.");
+          }
+        });
+      });
 
       document.querySelectorAll("[data-toggle-id]").forEach((btn) => {
         btn.addEventListener("click", async () => {
@@ -314,33 +537,153 @@
       });
     }
 
+    async function loadTables() {
+      try {
+        const res = await fetch("/api/tables");
+        if (!res.ok) return;
+        const data = await res.json();
+        const tables = data.tables || [];
+        document.getElementById("tables-list").innerHTML = tables.length
+          ? tables.map((t) => `
+              <div class="row">
+                <div>
+                  <strong>${escapeHtml(t.label)}</strong> (<code>${escapeHtml((t.table_slug || t.slug))}</code>)
+                  <span class="muted">&bull; Seats ${Number(t.capacity)} &bull; ${escapeHtml(t.seating_area)}</span>
+                </div>
+                <button type="button" class="btn btn-sm" data-rotate-table="${escapeHtml((t.table_slug || t.slug))}">Rotate QR Session</button>
+              </div>
+            `).join("")
+          : "<p class='muted'>No active tables found.</p>";
+
+        document.querySelectorAll("[data-rotate-table]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const slug = btn.dataset.rotateTable;
+            const r = await fetch(`/api/staff/tables/${encodeURIComponent(slug)}/session`, { method: "POST" });
+            if (r.ok) {
+              const info = await r.json();
+              btn.textContent = "Rotated!";
+              setTimeout(() => { btn.textContent = "Rotate QR Session"; }, 2000);
+              if (navigator.clipboard && info.signed_url) {
+                navigator.clipboard.writeText(info.signed_url).catch(() => {});
+              }
+            } else {
+              showError(`Could not rotate session for ${slug}.`);
+            }
+          });
+        });
+      } catch (_) {}
+    }
+
+    async function loadStaff() {
+      try {
+        const res = await fetch("/api/admin/users");
+        if (!res.ok) return;
+        const data = await res.json();
+        const users = data.users || [];
+        document.getElementById("staff-list").innerHTML = users.length
+          ? users.map((u) => `
+              <div class="row">
+                <div>
+                  <strong>${escapeHtml(u.display_name)}</strong> (<code>${escapeHtml(u.username)}</code>)
+                  <span class="pill">${escapeHtml(u.role)}</span>
+                  <span class="pill ${u.is_active ? "CONFIRMED" : "CANCELLED"}">${u.is_active ? "Active" : "Disabled"}</span>
+                </div>
+                <button type="button" class="btn btn-sm ${u.is_active ? "btn-danger" : ""}" data-user-id="${Number(u.id)}" data-next-active="${u.is_active ? "0" : "1"}">
+                  ${u.is_active ? "Disable" : "Enable"}
+                </button>
+              </div>
+            `).join("")
+          : "<p class='muted'>No staff accounts found.</p>";
+
+        document.querySelectorAll("[data-user-id]").forEach((btn) => {
+          btn.addEventListener("click", async () => {
+            const uid = btn.dataset.userId;
+            const is_active = btn.dataset.nextActive === "1";
+            const r = await fetch(`/api/admin/users/${uid}/status`, {
+              method: "PATCH",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ is_active }),
+            });
+            if (!r.ok) {
+              const d = await r.json().catch(() => ({}));
+              document.getElementById("staff-feedback").textContent = d.detail || "Could not update user.";
+            } else {
+              document.getElementById("staff-feedback").textContent = "";
+              loadStaff();
+            }
+          });
+        });
+      } catch (_) {}
+    }
+
     async function loadAdmin() {
+      updateExportLink();
       const params = new URLSearchParams();
       const df = document.getElementById("date-from").value;
       const dt = document.getElementById("date-to").value;
+      const q = (document.getElementById("search-input").value || "").trim();
       if (df) params.set("date_from", df);
       if (dt) params.set("date_to", dt);
-      const url = "/api/admin/summary" + (params.toString() ? `?${params.toString()}` : "");
+      if (q) params.set("q", q);
+      params.set("page", String(currentPage));
+      params.set("page_size", String(PAGE_SIZE));
 
-      const res = await fetch(url);
-      if (res.status === 401 || res.status === 403) {
-        window.location.href = "/login?next=/admin";
-        return;
+      try {
+        const res = await fetch(`/api/admin/summary?${params.toString()}`);
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = "/login?next=/admin";
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.detail || `Dashboard request failed (HTTP ${res.status}).`);
+          return;
+        }
+        latestData = data;
+        clearError();
+        render();
+      } catch (_) {
+        showError("Unable to load dashboard data. Please check your connection and retry.");
       }
-      if (!res.ok) return;
-      latestData = await res.json();
-      render();
     }
+
+    document.getElementById("staff-form").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const fb = document.getElementById("staff-feedback");
+      fb.textContent = "Creating account...";
+      const res = await fetch("/api/admin/users", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          username: document.getElementById("staff-username").value.trim(),
+          display_name: document.getElementById("staff-display").value.trim(),
+          role: document.getElementById("staff-role").value,
+          password: document.getElementById("staff-password").value,
+        }),
+      });
+      const data = await res.json().catch(() => ({}));
+      if (res.ok) {
+        fb.textContent = `Account ${data.user.username} (${data.user.role}) created.`;
+        e.target.reset();
+        loadStaff();
+      } else {
+        fb.textContent = Array.isArray(data.detail)
+          ? data.detail.map((d) => d.msg).join(", ")
+          : data.detail || "Could not create account.";
+      }
+    });
 
     document.getElementById("filter-form").addEventListener("submit", (e) => {
       e.preventDefault();
+      currentPage = 1;
       loadAdmin();
     });
-    document.getElementById("search-input").addEventListener("input", render);
+    document.getElementById("btn-retry").addEventListener("click", loadAdmin);
     document.getElementById("btn-reset").addEventListener("click", () => {
       document.getElementById("date-from").value = "";
       document.getElementById("date-to").value = "";
       document.getElementById("search-input").value = "";
+      currentPage = 1;
       loadAdmin();
     });
     document.getElementById("btn-logout").addEventListener("click", async () => {
@@ -349,6 +692,8 @@
     });
 
     loadAdmin();
+    loadTables();
+    loadStaff();
   </script>
 </body>
 </html>

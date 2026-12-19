@@ -1,59 +1,39 @@
-# Maison Bistro — 3D Interactive Dining & Artisan Bakery (v3.0.0)
+# Maison Bistro v3.1.0 — 3D Interactive Dining & Artisan Bakery
 
-Full-stack restaurant application built with **FastAPI**, **SQLite (WAL mode)**, **Three.js**, **CSS 3D Book-Flip E-Menu**, **HMAC-signed QR Table Ordering**, **WebSocket Kitchen Display**, and **Role-Based Admin Dashboard**.
+Full-stack restaurant platform built with **FastAPI**, **SQLite (WAL mode + integer minor-unit money)**, **Three.js**, **WebSockets**, and **HTML/CSS/JavaScript**, preserving the Sunset Scroll atmosphere, CSS book-flip E-Menu, 3D oak dining table cart, and live Paper Check.
 
-## Quick Start (Local Development)
+## What's New in v3.1.0
+- **Reservation Integrity:** Rejects oversized parties (`409`, never confirms with `table_id = NULL`), checks overlapping duration intervals (`MAISON_RESERVATION_DURATION_MIN`, default `90` min), strictly enforces seating preference, validates timezone-aware same-day past times (`422`), normalizes phone numbers before duplicate checks, and requires phone verification or staff authentication for cancellations.
+- **Unique Dining Sessions & Browse Mode:** Ordinary website visitors start in **Menu Browse Mode** (no shared `table-14` session). Dine-in ordering uses database-validated active tables and staff-rotatable unique signed sessions (`dining_sessions` table + `POST /api/staff/tables/{table_slug}/session`).
+- **Cart, Idempotency & Persisted Receipts:** Serialized cart updates with error feedback, confirmation on destructive `Clear Table`, `409` rejection of unavailable dishes at checkout (never silently dropped), session-scoped atomic checkout idempotency persisted across retries, active order restoration across page refreshes, and official persisted receipts from `GET /api/orders/{order_number}`.
+- **Pay-at-Table Settlement & Revenue Accuracy:** Unpaid `PAY_AT_TABLE` orders are tracked separately under **Unpaid Order Value** and only move to **Collected Revenue (Paid)** after staff mark them `PAID` via `PATCH /api/orders/{order_number}/payment`.
+- **Kitchen State Machine & Live WS Sync:** Enforces valid status transitions (`PENDING → CONFIRMED → PREPARING → READY → COMPLETED` or `CANCELLED`), separates Active / Completed / Cancelled tickets, validates WebSocket `Origin` and live session revocation, and replaces local state cleanly on reconnect.
+- **Admin Operations:** Timezone-aware date range validation & filtering across revenue, top dishes, orders, reservations, and CSV export (with formula-injection sanitization), server-side search & pagination, authorized menu item editing (`PATCH /api/admin/menu/{item_id}`), and table QR session rotation.
+- **Security & Safe Migrations:** Revocable `jti` staff sessions, live DB `is_active`/`role` checks, CSP header, `MAISON_TRUST_PROXY` client IP handling, SQLite-safe idempotent migrations preserving legacy records, `backup_db()` helper, and fail-fast startup if `MAISON_ENV=production` lacks `MAISON_SECRET_KEY`.
 
-1. Install dependencies:
-   ```bash
-   python -m pip install -r requirements.txt
-   ```
-2. Copy `.env.example` to `.env` (or export environment variables):
-   ```bash
-   MAISON_SECRET_KEY=replace-with-random-secret
-   MAISON_ADMIN_PASSWORD=your-strong-admin-password
-   MAISON_KITCHEN_PASSWORD=your-strong-kitchen-password
-   ```
-3. Run the server:
-   ```bash
-   python -m uvicorn app:app --reload --port 8000
-   ```
-4. Open:
-   - Customer Site: `http://localhost:8000/`
-   - Staff Login: `http://localhost:8000/login`
-   - Kitchen Display (staff login required): `http://localhost:8000/kitchen`
-   - Admin Dashboard (admin login required): `http://localhost:8000/admin`
-   - Health Check: `http://localhost:8000/api/health`
-
-## Running Automated Tests
-
+## Local Setup
 ```bash
-python -m unittest tests/test_maison_bistro.py -v
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+# macOS / Linux:
+source .venv/bin/activate
+
+pip install -r requirements.txt
+uvicorn app:app --reload
+```
+Open `http://127.0.0.1:8000` (storefront), `/login` (staff login), `/kitchen` (live KDS), and `/admin` (operations dashboard).
+
+## Running Automated & Browser Tests
+```bash
+pip install -r requirements-dev.txt
+# 20 backend, security, WebSocket & legacy DB migration tests:
+python -m unittest tests.test_maison_bistro -v
+# Real headless Chromium desktop + mobile (375x812) E2E browser tests:
+python -m unittest tests.test_browser_e2e -v
 ```
 
-## Environment Configuration (Required Before Live Launch)
-
-| Variable | Description | Default |
-|---|---|---|
-| `MAISON_BRAND_NAME` | Restaurant name | `Maison Bistro` |
-| `MAISON_ADDRESS` | Verified street address | Placeholder until set |
-| `MAISON_COUNTRY` | ISO country code | `IN` |
-| `MAISON_TIMEZONE` | IANA timezone | `Asia/Kolkata` |
-| `MAISON_CURRENCY` / `MAISON_CURRENCY_SYMBOL` | Currency code & symbol | `INR` / `₹` |
-| `MAISON_TAX_RATE` / `MAISON_TAX_LABEL` | Tax rate & label | `0.05` / `Tax (GST 5%)` |
-| `MAISON_HOURS` | Opening hours display | `08:00 – 22:30 Daily` |
-| `MAISON_PHONE_DISPLAY` | Verified phone number | Placeholder until set |
-| `MAISON_WHATSAPP_NUMBER` | Digits-only WhatsApp number (e.g. `919876543210`) | Disabled if empty |
-| `MAISON_SECRET_KEY` | Signing secret for sessions & QR codes | Ephemeral CSPRNG |
-| `MAISON_ADMIN_USERNAME` / `MAISON_ADMIN_PASSWORD` | Seeds `admin` account | Not seeded if password empty |
-| `MAISON_KITCHEN_USERNAME` / `MAISON_KITCHEN_PASSWORD` | Seeds `kitchen` account | Not seeded if password empty |
-| `MAISON_COOKIE_SECURE` | Set `true` behind HTTPS (Render) | `auto` |
-| `MAISON_PAYMENT_PROVIDER` | `pay_at_table`, `razorpay`, or `stripe` | `pay_at_table` |
-
-## Deployment (Render)
-
-1. Push this repository to GitHub.
-2. In Render, deploy via Blueprint (`render.yaml`) or a Python Web Service with start command:
-   `uvicorn app:app --host 0.0.0.0 --port $PORT`
-3. Set `MAISON_ADMIN_PASSWORD`, `MAISON_KITCHEN_PASSWORD`, `MAISON_ADDRESS`, `MAISON_PHONE_DISPLAY`, and `MAISON_WHATSAPP_NUMBER` in Render Environment Variables.
-4. For persistent SQLite across restarts/redeploys, attach a Render Disk or migrate to managed PostgreSQL.
+## Safe Render Deployment
+1. Set `MAISON_ENV=production`, `MAISON_TRUST_PROXY=true`, and a strong 32+ char `MAISON_SECRET_KEY` (auto-generated via `render.yaml`).
+2. Set `MAISON_ADMIN_PASSWORD`, `MAISON_KITCHEN_PASSWORD`, `MAISON_ADDRESS`, and `MAISON_PHONE_DISPLAY` in Render Environment Variables.
+3. **Database Durability:** Render Free tier uses an ephemeral disk that resets on redeploy/sleep. For durable production storage, attach a Render Persistent Disk mounted at `/var/data` and set `MAISON_DB_PATH=/var/data/maison_bistro.db` (or migrate to managed PostgreSQL).

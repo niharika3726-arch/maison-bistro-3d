@@ -1,25 +1,51 @@
 (function () {
-  function resolveTableSession() {
+  function resolveDiningSessionFromUrl() {
     const params = new URLSearchParams(window.location.search);
-    const raw = (params.get("table") || "table-14").trim().toLowerCase();
-    const sessionId = raw.startsWith("table-") ? raw : `table-${raw}`;
-    const label = sessionId.replace("-", " ").replace(/\b\w/g, (c) => c.toUpperCase());
-    const sig = params.get("sig") || "";
-    const hasExplicitTable = params.has("table");
-    return { sessionId, label, sig, hasExplicitTable };
+    const sessionParam = (params.get("session") || "").trim();
+    const tableParam = (params.get("table") || "").trim().toLowerCase();
+    const sig = (params.get("sig") || "").trim();
+
+    if (sessionParam && sig) {
+      return {
+        hasSession: true,
+        sessionId: sessionParam,
+        tableSlug: tableParam || "",
+        sig,
+      };
+    }
+    if (tableParam && sig) {
+      const slug = tableParam.startsWith("table-") ? tableParam : `table-${tableParam}`;
+      return {
+        hasSession: true,
+        sessionId: slug,
+        tableSlug: slug,
+        sig,
+      };
+    }
+    // Ordinary website visitors start in Menu Browse Mode (no shared table-14 session)
+    return {
+      hasSession: false,
+      sessionId: "",
+      tableSlug: "",
+      sig: "",
+    };
   }
 
-  const TABLE_INFO = resolveTableSession();
-  const SESSION_ID = TABLE_INFO.sessionId;
-  const TABLE_LABEL = TABLE_INFO.label;
+  const URL_SESSION = resolveDiningSessionFromUrl();
 
   const state = {
+    hasDiningSession: URL_SESSION.hasSession,
+    sessionInvalid: false,
+    sessionId: URL_SESSION.sessionId,
+    tableSlug: URL_SESSION.tableSlug,
+    tableLabel: URL_SESSION.hasSession ? "Active Table" : "Browse Mode",
+    tableSig: URL_SESSION.sig,
+    tables: [],
     categories: [],
     activeCatIndex: 0,
     isFlipping: false,
-    cart: { items: [], subtotal: 0, tax: 0, item_count: 0, check_number: 2408 },
+    cart: { items: [], subtotal: 0, tax: 0, item_count: 0, check_number: null },
     tipPercent: 0,
-    tableSig: TABLE_INFO.sig,
     currencySymbol: "₹",
     taxLabel: "Tax (GST 5%)",
     whatsappConfigured: false,
@@ -30,6 +56,9 @@
   };
 
   let hero3d = null;
+  let cartMutationChain = Promise.resolve();
+  let lastFocusedEl = null;
+  let activeModalEl = null;
 
   function escapeHtml(val) {
     return String(val == null ? "" : val)
@@ -44,11 +73,53 @@
     return `${state.currencySymbol}${Number(amount || 0).toFixed(2)}`;
   }
 
-  function generateIdempotencyKey() {
-    if (window.crypto && typeof window.crypto.randomUUID === "function") {
-      return window.crypto.randomUUID();
+  function idemStorageKey() {
+    return `maison_checkout_idem_${state.sessionId || "none"}`;
+  }
+
+  function activeOrderStorageKey() {
+    return `maison_active_order_${state.sessionId || "none"}`;
+  }
+
+  function getOrCreateCheckoutIdempotencyKey() {
+    try {
+      const existing = window.sessionStorage.getItem(idemStorageKey());
+      if (existing) return existing;
+      const fresh =
+        window.crypto && typeof window.crypto.randomUUID === "function"
+          ? window.crypto.randomUUID()
+          : `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+      window.sessionStorage.setItem(idemStorageKey(), fresh);
+      return fresh;
+    } catch (_) {
+      return `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
     }
-    return `ord-${Date.now()}-${Math.random().toString(36).slice(2, 10)}`;
+  }
+
+  function clearCheckoutIdempotencyKey() {
+    try {
+      window.sessionStorage.removeItem(idemStorageKey());
+    } catch (_) {}
+  }
+
+  function saveActiveOrderNumber(orderNumber) {
+    state.activeOrderNumber = orderNumber;
+    try {
+      if (orderNumber) {
+        window.sessionStorage.setItem(activeOrderStorageKey(), orderNumber);
+      } else {
+        window.sessionStorage.removeItem(activeOrderStorageKey());
+      }
+    } catch (_) {}
+  }
+
+  function loadSavedActiveOrderNumber() {
+    if (!state.hasDiningSession) return null;
+    try {
+      return window.sessionStorage.getItem(activeOrderStorageKey()) || null;
+    } catch (_) {
+      return null;
+    }
   }
 
   function apiHeaders(extra = {}) {
@@ -59,15 +130,118 @@
     return headers;
   }
 
-  async function ensureTableSignature() {
-    if (state.tableSig) return;
-    if (!TABLE_INFO.hasExplicitTable) {
-      const res = await fetch(`/api/qr-info/${encodeURIComponent(SESSION_ID)}`);
-      if (res.ok) {
-        const data = await res.json();
-        state.tableSig = data.sig;
-      }
+  async function fetchWithTimeout(url, options = {}, timeoutMs = 8000) {
+    const ctrl = new AbortController();
+    const timer = setTimeout(() => ctrl.abort(), timeoutMs);
+    try {
+      return await fetch(url, { ...options, signal: ctrl.signal });
+    } finally {
+      clearTimeout(timer);
     }
+  }
+
+  function updateSessionUI() {
+    const heroBadge = document.getElementById("hero-table-badge");
+    const eyebrow = document.getElementById("cart-table-eyebrow");
+    const checkTable = document.getElementById("check-table-label");
+    const banner = document.getElementById("dine-in-session-banner");
+    const bannerText = document.getElementById("dine-in-banner-text");
+    const emptyDesc = document.getElementById("table-empty-desc");
+    const clearBtn = document.getElementById("btn-clear-table");
+
+    if (state.hasDiningSession && !state.sessionInvalid) {
+      if (heroBadge) heroBadge.textContent = `${state.tableLabel} Active`;
+      if (eyebrow) eyebrow.textContent = `${state.tableLabel} • Live Order Surface`;
+      if (checkTable) checkTable.textContent = state.tableLabel.toUpperCase();
+      if (banner) banner.classList.add("hidden");
+      if (emptyDesc) emptyDesc.textContent = "Add dishes from the E-Menu Book above to see them plated here.";
+      if (clearBtn) clearBtn.disabled = false;
+    } else if (state.sessionInvalid) {
+      if (heroBadge) heroBadge.textContent = "QR Session Expired";
+      if (eyebrow) eyebrow.textContent = "Session Expired • Re-Scan Table QR";
+      if (checkTable) checkTable.textContent = "SESSION EXPIRED";
+      if (banner) {
+        banner.classList.remove("hidden");
+        banner.classList.add("error");
+      }
+      if (bannerText) {
+        bannerText.textContent =
+          "This table QR session is invalid or has expired. Scan the current QR code at your table or select a table below.";
+      }
+      if (clearBtn) clearBtn.disabled = true;
+    } else {
+      if (heroBadge) heroBadge.textContent = "Menu Browse Mode";
+      if (eyebrow) eyebrow.textContent = "Dine-In Ordering • QR Table Session";
+      if (checkTable) checkTable.textContent = "BROWSE MODE";
+      if (banner) {
+        banner.classList.remove("hidden");
+        banner.classList.remove("error");
+      }
+      if (bannerText) {
+        bannerText.textContent =
+          "You are browsing the menu. Scan your table's QR code (or select an active table) to start an isolated dine-in order session.";
+      }
+      if (emptyDesc) emptyDesc.textContent = "Scan your table's QR code to start ordering from the E-Menu Book.";
+      if (clearBtn) clearBtn.disabled = true;
+    }
+  }
+
+  // =========================================================
+  // ACCESSIBLE MODAL FOCUS MANAGEMENT
+  // =========================================================
+  function getFocusable(container) {
+    return Array.from(
+      container.querySelectorAll(
+        'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])'
+      )
+    ).filter((el) => el.offsetParent !== null);
+  }
+
+  function openModal(modalEl, triggerEl) {
+    if (!modalEl) return;
+    lastFocusedEl = triggerEl || document.activeElement;
+    activeModalEl = modalEl;
+    modalEl.classList.remove("hidden");
+    const focusables = getFocusable(modalEl);
+    if (focusables.length) {
+      focusables[0].focus();
+    }
+  }
+
+  function closeModal(modalEl) {
+    if (!modalEl) return;
+    modalEl.classList.add("hidden");
+    if (activeModalEl === modalEl) {
+      activeModalEl = null;
+    }
+    if (lastFocusedEl && typeof lastFocusedEl.focus === "function") {
+      lastFocusedEl.focus();
+      lastFocusedEl = null;
+    }
+  }
+
+  function bindGlobalModalKeyboard() {
+    window.addEventListener("keydown", (e) => {
+      if (!activeModalEl) return;
+      if (e.key === "Escape") {
+        e.preventDefault();
+        closeModal(activeModalEl);
+        return;
+      }
+      if (e.key === "Tab") {
+        const focusables = getFocusable(activeModalEl);
+        if (!focusables.length) return;
+        const first = focusables[0];
+        const last = focusables[focusables.length - 1];
+        if (e.shiftKey && document.activeElement === first) {
+          e.preventDefault();
+          last.focus();
+        } else if (!e.shiftKey && document.activeElement === last) {
+          e.preventDefault();
+          first.focus();
+        }
+      }
+    });
   }
 
   // =========================================================
@@ -234,7 +408,7 @@
           <div class="featured-footer">
             <strong>${formatMoney(featured.price)}</strong>
             <button type="button" class="btn btn-primary btn-sm add-dish-btn" data-id="${Number(featured.id)}">
-              + Add to Table
+              ${state.hasDiningSession ? "+ Add to Table" : "Order at Table"}
             </button>
           </div>
         </div>
@@ -274,7 +448,7 @@
       : "<p class='chapter-desc'>Items in this chapter are currently unavailable.</p>";
 
     document.querySelectorAll(".add-dish-btn").forEach((btn) => {
-      btn.addEventListener("click", () => addToCart(parseInt(btn.dataset.id, 10)));
+      btn.addEventListener("click", () => addToCart(parseInt(btn.dataset.id, 10), btn));
     });
   }
 
@@ -428,7 +602,7 @@
 
   async function loadAppConfig() {
     try {
-      const res = await fetch("/api/config");
+      const res = await fetchWithTimeout("/api/config");
       if (!res.ok) return;
       const cfg = await res.json();
       state.brandName = cfg.brand_name || state.brandName;
@@ -441,18 +615,14 @@
       if (hoursPill && cfg.opening_hours) hoursPill.textContent = cfg.opening_hours;
 
       const payPill = document.getElementById("hero-payment-pill");
-      if (payPill) {
-        payPill.textContent = cfg.online_payment_configured ? "Online Payment Enabled" : "Pay at Table";
-      }
+      if (payPill) payPill.textContent = "Pay at Table";
 
       const taxLabelEl = document.getElementById("check-tax-label");
       if (taxLabelEl) taxLabelEl.textContent = state.taxLabel;
 
       const payNote = document.getElementById("check-payment-note");
       if (payNote) {
-        payNote.textContent = cfg.online_payment_configured
-          ? `Secure checkout enabled via ${cfg.payment_mode}.`
-          : "Payment is settled at the table (online payment gateway not connected).";
+        payNote.textContent = "Payment is settled at the table with your server.";
       }
 
       const addrEl = document.getElementById("contact-address");
@@ -466,6 +636,12 @@
 
       const phoneEl = document.getElementById("contact-phone");
       if (phoneEl && cfg.phone_display) phoneEl.textContent = cfg.phone_display;
+
+      const timeInput = document.getElementById("reserve-time-input");
+      if (timeInput) {
+        if (cfg.open_time) timeInput.min = cfg.open_time;
+        if (cfg.close_time) timeInput.max = cfg.close_time;
+      }
 
       const fab = document.getElementById("whatsapp-fab");
       const contactWa = document.getElementById("contact-whatsapp-link");
@@ -483,20 +659,40 @@
         if (contactWa) contactWa.classList.add("hidden");
       }
 
-      // Set min date for reservation date input to today
       const dateInput = document.getElementById("reserve-date-input");
       if (dateInput) {
         const today = new Date().toISOString().split("T")[0];
         dateInput.min = today;
       }
     } catch (err) {
-      console.warn("Config fetch failed:", err);
+      console.warn("Config fetch failed (using server-rendered values):", err);
     }
+  }
+
+  async function loadTables() {
+    try {
+      const res = await fetchWithTimeout("/api/tables");
+      if (!res.ok) return;
+      const data = await res.json();
+      state.tables = data.tables || [];
+      const qrSelect = document.getElementById("qr-table-select");
+      if (qrSelect && state.tables.length) {
+        qrSelect.innerHTML = state.tables
+          .map(
+            (t) =>
+              `<option value="${escapeHtml((t.table_slug || t.slug))}">${escapeHtml(t.label)} (${Number(t.capacity)} seats &bull; ${escapeHtml(t.seating_area)})</option>`
+          )
+          .join("");
+        if (state.tableSlug && state.tables.some((t) => (t.table_slug || t.slug) === state.tableSlug)) {
+          qrSelect.value = state.tableSlug;
+        }
+      }
+    } catch (_) {}
   }
 
   async function loadMenu() {
     try {
-      const res = await fetch("/api/menu");
+      const res = await fetchWithTimeout("/api/menu");
       if (!res.ok) throw new Error("Failed to load menu");
       const data = await res.json();
       if (data.currency_symbol) state.currencySymbol = data.currency_symbol;
@@ -512,90 +708,153 @@
       }
     } catch (err) {
       console.error(err);
-      showToast("Could not load menu. Please refresh.");
+      const rightEl = document.getElementById("right-page-content");
+      if (rightEl) {
+        rightEl.innerHTML = `<p class="chapter-desc">Unable to load the menu right now.</p><button type="button" class="btn btn-primary btn-sm" id="btn-retry-menu">Retry Loading Menu</button>`;
+        const retryBtn = document.getElementById("btn-retry-menu");
+        if (retryBtn) retryBtn.addEventListener("click", loadMenu);
+      }
+      showToast("Could not load menu. Please retry.");
     }
+  }
+
+  function handleInvalidSession(detail) {
+    state.sessionInvalid = true;
+    state.hasDiningSession = false;
+    state.cart = { items: [], subtotal: 0, tax: 0, item_count: 0, check_number: null };
+    updateSessionUI();
+    renderCart();
+    showToast(detail || "Table QR session is invalid or expired. Please scan a fresh table QR.");
   }
 
   async function loadCart() {
+    if (!state.hasDiningSession) {
+      updateSessionUI();
+      renderCart();
+      return;
+    }
     try {
-      const res = await fetch(`/api/cart?session_id=${encodeURIComponent(SESSION_ID)}`, {
+      const res = await fetchWithTimeout(`/api/cart?session_id=${encodeURIComponent(state.sessionId)}`, {
         headers: apiHeaders(),
       });
-      if (res.status === 403) {
-        showToast("Invalid table QR signature — scan the QR code at your table");
+      if (res.status === 403 || res.status === 404 || res.status === 410) {
+        const d = await res.json().catch(() => ({}));
+        handleInvalidSession(d.detail);
         return;
       }
       if (!res.ok) throw new Error("Failed to load cart");
-      state.cart = await res.json();
-      if (state.cart.currency_symbol) state.currencySymbol = state.cart.currency_symbol;
+      const data = await res.json();
+      state.cart = data;
+      if (data.table_label) state.tableLabel = data.table_label;
+      if (data.currency_symbol) state.currencySymbol = data.currency_symbol;
+      state.sessionInvalid = false;
+      updateSessionUI();
       renderCart();
     } catch (err) {
       console.error(err);
+      showToast("Could not load your table cart. Please refresh.");
     }
   }
 
-  async function addToCart(menuItemId) {
-    try {
-      const res = await fetch("/api/cart", {
-        method: "POST",
-        headers: apiHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ session_id: SESSION_ID, menu_item_id: menuItemId, quantity: 1 }),
-      });
-      if (res.status === 403) {
-        showToast("Invalid table QR signature");
-        return;
-      }
-      if (res.status === 409) {
+  function enqueueCartOp(fn) {
+    cartMutationChain = cartMutationChain.then(fn, fn);
+    return cartMutationChain;
+  }
+
+  function addToCart(menuItemId, triggerBtn) {
+    if (!state.hasDiningSession || state.sessionInvalid) {
+      showToast("Select your table QR first to start dine-in ordering");
+      const qrModal = document.getElementById("qr-modal");
+      const qrSelect = document.getElementById("qr-table-select");
+      openModal(qrModal, triggerBtn);
+      if (qrSelect) renderQRCode(qrSelect.value);
+      return;
+    }
+    enqueueCartOp(async () => {
+      try {
+        const res = await fetchWithTimeout("/api/cart", {
+          method: "POST",
+          headers: apiHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ session_id: state.sessionId, menu_item_id: menuItemId, quantity: 1 }),
+        });
         const d = await res.json().catch(() => ({}));
-        showToast(d.detail || "This item is currently unavailable");
-        return;
+        if (res.status === 403 || res.status === 404 || res.status === 410) {
+          handleInvalidSession(d.detail);
+          return;
+        }
+        if (res.status === 409) {
+          showToast(d.detail || "This dish is currently unavailable");
+          return;
+        }
+        if (!res.ok) throw new Error(d.detail || "Failed to add item");
+        state.cart = d;
+        if (d.table_label) state.tableLabel = d.table_label;
+        clearCheckoutIdempotencyKey();
+        renderCart();
+        showToast(`Plated onto ${state.tableLabel}`);
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || "Error adding dish to table");
       }
-      if (!res.ok) throw new Error("Failed to add item");
-      state.cart = await res.json();
-      renderCart();
-      showToast(`Plated onto ${TABLE_LABEL}`);
-    } catch (err) {
-      console.error(err);
-      showToast("Error adding dish to table");
-    }
+    });
   }
 
-  async function updateCartQty(cartItemId, newQty) {
-    try {
-      const res = await fetch(`/api/cart/${cartItemId}`, {
-        method: "PATCH",
-        headers: apiHeaders({ "Content-Type": "application/json" }),
-        body: JSON.stringify({ quantity: Math.max(0, newQty) }),
-      });
-      if (!res.ok) throw new Error("Failed to update quantity");
-      state.cart = await res.json();
-      renderCart();
-    } catch (err) {
-      console.error(err);
-    }
+  function updateCartQty(cartItemId, newQty) {
+    if (!state.hasDiningSession || state.sessionInvalid) return;
+    enqueueCartOp(async () => {
+      try {
+        const res = await fetchWithTimeout(`/api/cart/${cartItemId}`, {
+          method: "PATCH",
+          headers: apiHeaders({ "Content-Type": "application/json" }),
+          body: JSON.stringify({ quantity: Math.max(0, newQty) }),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 403 || res.status === 410) {
+          handleInvalidSession(d.detail);
+          return;
+        }
+        if (!res.ok) throw new Error(d.detail || "Could not update dish quantity");
+        state.cart = d;
+        clearCheckoutIdempotencyKey();
+        renderCart();
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || "Failed to update quantity");
+      }
+    });
   }
 
-  async function clearTable() {
-    try {
-      const res = await fetch(`/api/cart?session_id=${encodeURIComponent(SESSION_ID)}`, {
-        method: "DELETE",
-        headers: apiHeaders(),
-      });
-      if (!res.ok) throw new Error("Failed to clear table");
-      state.cart = await res.json();
-      renderCart();
-      showToast("Table cleared");
-    } catch (err) {
-      console.error(err);
-    }
+  function clearTable() {
+    if (!state.hasDiningSession || state.sessionInvalid || !state.cart.items.length) return;
+    if (!window.confirm("Remove all dishes from your table cart?")) return;
+    enqueueCartOp(async () => {
+      try {
+        const res = await fetchWithTimeout(`/api/cart?session_id=${encodeURIComponent(state.sessionId)}`, {
+          method: "DELETE",
+          headers: apiHeaders(),
+        });
+        const d = await res.json().catch(() => ({}));
+        if (res.status === 403 || res.status === 410) {
+          handleInvalidSession(d.detail);
+          return;
+        }
+        if (!res.ok) throw new Error(d.detail || "Could not clear table");
+        state.cart = d;
+        clearCheckoutIdempotencyKey();
+        renderCart();
+        showToast("Table cleared");
+      } catch (err) {
+        console.error(err);
+        showToast(err.message || "Failed to clear table");
+      }
+    });
   }
 
   function renderCart() {
     const { items, subtotal, tax, item_count, check_number } = state.cart;
-    document.getElementById("nav-cart-count").textContent = item_count;
-    if (check_number) {
-      document.getElementById("check-number").textContent = check_number;
-    }
+    document.getElementById("nav-cart-count").textContent = item_count || 0;
+    const checkNumEl = document.getElementById("check-number");
+    if (checkNumEl) checkNumEl.textContent = check_number ? String(check_number) : "—";
 
     const emptyEl = document.getElementById("table-empty-state");
     emptyEl.classList.toggle("hidden", items.length > 0);
@@ -605,7 +864,9 @@
 
     const checkItemsEl = document.getElementById("check-items");
     if (!items.length) {
-      checkItemsEl.innerHTML = `<div class="check-item-qty">No dishes on the table yet.</div>`;
+      checkItemsEl.innerHTML = `<div class="check-item-qty">${
+        state.hasDiningSession ? "No dishes on the table yet." : "Scan a table QR code to start an order."
+      }</div>`;
     } else {
       checkItemsEl.innerHTML = items
         .map(
@@ -613,28 +874,52 @@
         <div class="check-item-row">
           <div>
             <div class="check-item-name">${Number(item.quantity)}&times; ${escapeHtml(item.name)}</div>
-            <div class="check-item-qty">${formatMoney(item.price)} each${item.is_available === 0 ? " (Unavailable)" : ""}</div>
+            <div class="check-item-qty">${formatMoney(item.price)} each${item.is_available === 0 ? " (Unavailable — remove before checkout)" : ""}</div>
             ${item.notes ? `<div class="dish-note-text">Note: ${escapeHtml(item.notes)}</div>` : ""}
+            <div class="check-qty-controls">
+              <button type="button" class="check-qty-btn" data-check-dec="${Number(item.cart_item_id)}" aria-label="Decrease ${escapeHtml(item.name)}">&minus;</button>
+              <button type="button" class="check-qty-btn" data-check-inc="${Number(item.cart_item_id)}" aria-label="Increase ${escapeHtml(item.name)}">+</button>
+              <button type="button" class="check-qty-btn remove" data-check-rem="${Number(item.cart_item_id)}" aria-label="Remove ${escapeHtml(item.name)}">Remove</button>
+            </div>
           </div>
           <strong>${formatMoney(item.line_total != null ? item.line_total : item.price * item.quantity)}</strong>
         </div>
       `
         )
         .join("");
+      checkItemsEl.querySelectorAll("[data-check-dec]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const it = state.cart.items.find((x) => x.cart_item_id === Number(b.dataset.checkDec));
+          if (it) updateCartQty(it.cart_item_id, it.quantity - 1);
+        });
+      });
+      checkItemsEl.querySelectorAll("[data-check-inc]").forEach((b) => {
+        b.addEventListener("click", () => {
+          const it = state.cart.items.find((x) => x.cart_item_id === Number(b.dataset.checkInc));
+          if (it) updateCartQty(it.cart_item_id, it.quantity + 1);
+        });
+      });
+      checkItemsEl.querySelectorAll("[data-check-rem]").forEach((b) => {
+        b.addEventListener("click", () => updateCartQty(Number(b.dataset.checkRem), 0));
+      });
     }
 
-    const tipAmount = subtotal * (state.tipPercent / 100);
-    const total = subtotal + tax + tipAmount;
+    const subtotalMinor = Math.round(Number(subtotal || 0) * 100);
+    const taxMinor = Math.round(Number(tax || 0) * 100);
+    const tipMinor = Math.round((subtotalMinor * state.tipPercent) / 100);
+    const total = (subtotalMinor + taxMinor + tipMinor) / 100;
 
     document.getElementById("check-subtotal").textContent = formatMoney(subtotal);
     document.getElementById("check-tax").textContent = formatMoney(tax);
     document.getElementById("check-total").textContent = formatMoney(total);
+    const placeBtn = document.getElementById("btn-place-order");
+    if (placeBtn) placeBtn.disabled = !state.hasDiningSession || state.sessionInvalid || items.length === 0;
   }
 
   function bindTableFloatingSteppers() {
     const layer = document.getElementById("table-plates-layer");
     if (!layer) return;
-    layer.addEventListener("click", async (e) => {
+    layer.addEventListener("click", (e) => {
       const noteBtn = e.target.closest(".note-btn");
       if (noteBtn) {
         const plate = noteBtn.closest(".table-plate-item");
@@ -643,16 +928,22 @@
         if (!current) return;
         const note = window.prompt(`Kitchen note for ${current.name}:`, current.notes || "");
         if (note !== null) {
-          const res = await fetch(`/api/cart/${id}`, {
-            method: "PATCH",
-            headers: apiHeaders({ "Content-Type": "application/json" }),
-            body: JSON.stringify({ quantity: current.quantity, notes: note.trim().slice(0, 200) }),
+          enqueueCartOp(async () => {
+            try {
+              const res = await fetchWithTimeout(`/api/cart/${id}`, {
+                method: "PATCH",
+                headers: apiHeaders({ "Content-Type": "application/json" }),
+                body: JSON.stringify({ quantity: current.quantity, notes: note.trim().slice(0, 200) }),
+              });
+              const d = await res.json().catch(() => ({}));
+              if (!res.ok) throw new Error(d.detail || "Could not save kitchen note");
+              state.cart = d;
+              renderCart();
+              showToast("Kitchen note saved");
+            } catch (err) {
+              showToast(err.message || "Failed to save kitchen note");
+            }
           });
-          if (res.ok) {
-            state.cart = await res.json();
-            renderCart();
-            showToast("Kitchen note saved");
-          }
         }
         return;
       }
@@ -668,35 +959,94 @@
     });
   }
 
-  function startGuestOrderPolling(orderNumber) {
-    state.activeOrderNumber = orderNumber;
-    if (state.pollTimer) clearInterval(state.pollTimer);
-    state.pollTimer = setInterval(async () => {
-      if (!state.activeOrderNumber) return;
-      try {
-        const res = await fetch(
-          `/api/orders/${encodeURIComponent(state.activeOrderNumber)}/status?session_id=${encodeURIComponent(SESSION_ID)}`,
-          { headers: apiHeaders() }
-        );
-        if (!res.ok) return;
-        const info = await res.json();
-        const statusEl = document.getElementById("check-status");
-        if (!statusEl) return;
-        const labels = {
-          CONFIRMED: "Order confirmed & sent to Kitchen",
-          PREPARING: "Kitchen is preparing your dishes",
-          READY: "Your order is ready!",
-          COMPLETED: "Order completed — thank you for dining!",
-          CANCELLED: "Order was cancelled",
-        };
-        statusEl.textContent = `${info.order_number}: ${labels[info.status] || info.status}`;
-        statusEl.classList.remove("hidden");
-        if (info.status === "COMPLETED" || info.status === "CANCELLED") {
+  async function refreshActiveOrderStatus() {
+    if (!state.activeOrderNumber || !state.hasDiningSession) return;
+    try {
+      const res = await fetchWithTimeout(
+        `/api/orders/${encodeURIComponent(state.activeOrderNumber)}/status?session_id=${encodeURIComponent(state.sessionId)}`,
+        { headers: apiHeaders() }
+      );
+      if (!res.ok) return;
+      const info = await res.json();
+      const statusEl = document.getElementById("check-status");
+      if (!statusEl) return;
+      const labels = {
+        PENDING: "Order received",
+        CONFIRMED: "Order confirmed & sent to Kitchen",
+        PREPARING: "Kitchen is preparing your dishes",
+        READY: "Your order is ready!",
+        COMPLETED: "Order completed — thank you for dining!",
+        CANCELLED: "Order was cancelled",
+      };
+      statusEl.textContent = `${info.order_number}: ${labels[info.status] || info.status} (${info.payment_status})`;
+      statusEl.classList.remove("hidden");
+      document.getElementById("btn-print-check").classList.remove("hidden");
+      if (info.status === "COMPLETED" || info.status === "CANCELLED") {
+        if (state.pollTimer) {
           clearInterval(state.pollTimer);
           state.pollTimer = null;
         }
-      } catch (_) {}
-    }, 15000);
+      }
+    } catch (_) {}
+  }
+
+  function startGuestOrderPolling(orderNumber) {
+    saveActiveOrderNumber(orderNumber);
+    if (state.pollTimer) clearInterval(state.pollTimer);
+    refreshActiveOrderStatus();
+    state.pollTimer = setInterval(refreshActiveOrderStatus, 15000);
+  }
+
+  async function openPersistedReceipt(orderNumber, triggerEl) {
+    if (!orderNumber) return;
+    const bodyEl = document.getElementById("receipt-body");
+    const modalEl = document.getElementById("receipt-modal");
+    bodyEl.innerHTML = "<p>Loading official persisted receipt...</p>";
+    openModal(modalEl, triggerEl);
+    try {
+      const res = await fetchWithTimeout(
+        `/api/orders/${encodeURIComponent(orderNumber)}?session_id=${encodeURIComponent(state.sessionId)}`,
+        { headers: apiHeaders() }
+      );
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok || !data.receipt) {
+        bodyEl.innerHTML = `<p>${escapeHtml(data.detail || "Could not load receipt.")}</p>`;
+        return;
+      }
+      const r = data.receipt;
+      const sym = r.currency_symbol || state.currencySymbol;
+      bodyEl.innerHTML = `
+        <div class="receipt-sheet">
+          <div class="receipt-head">
+            <strong>${escapeHtml(r.brand_name || state.brandName)}</strong>
+            <div>Order <strong>${escapeHtml(r.order_number)}</strong> &bull; ${escapeHtml(r.table_number)}</div>
+            <div class="muted-small">Status: ${escapeHtml(r.status)} &bull; Payment: ${escapeHtml(r.payment_status)}</div>
+            <div class="muted-small">Recorded: ${escapeHtml(r.created_at || "")}</div>
+          </div>
+          <div class="check-divider"></div>
+          ${(r.items || [])
+            .map(
+              (i) => `
+            <div class="check-row">
+              <span>${Number(i.quantity)}&times; ${escapeHtml(i.item_name)}</span>
+              <span>${escapeHtml(sym)}${Number(i.line_total || i.unit_price * i.quantity).toFixed(2)}</span>
+            </div>
+          `
+            )
+            .join("")}
+          <div class="check-divider"></div>
+          <div class="check-row"><span>Subtotal</span><span>${escapeHtml(sym)}${Number(r.subtotal || 0).toFixed(2)}</span></div>
+          <div class="check-row"><span>${escapeHtml(r.tax_label || state.taxLabel)}</span><span>${escapeHtml(sym)}${Number(r.tax || 0).toFixed(2)}</span></div>
+          <div class="check-row"><span>Gratuity</span><span>${escapeHtml(sym)}${Number(r.tip_amount != null ? r.tip_amount : (r.tip || 0)).toFixed(2)}</span></div>
+          <div class="check-row"><strong>TOTAL</strong><strong>${escapeHtml(sym)}${Number(r.total || 0).toFixed(2)}</strong></div>
+          <p class="muted-small" style="margin-top:10px;">
+            ${r.payment_status === "PAID" ? "Payment settled — thank you!" : "Payment is settled at the table with your server."}
+          </p>
+        </div>
+      `;
+    } catch (_) {
+      bodyEl.innerHTML = "<p>Network error while loading persisted receipt.</p>";
+    }
   }
 
   function bindCheckControls() {
@@ -726,25 +1076,31 @@
 
     const placeBtn = document.getElementById("btn-place-order");
     placeBtn.addEventListener("click", async () => {
+      if (!state.hasDiningSession || state.sessionInvalid) {
+        showToast("Please scan your table QR code first");
+        return;
+      }
       if (!state.cart.items.length) {
         showToast("Add at least one dish to your table first");
         return;
       }
       placeBtn.disabled = true;
       placeBtn.textContent = "Placing Order...";
+      const idempotencyKey = getOrCreateCheckoutIdempotencyKey();
       try {
-        const res = await fetch("/api/orders", {
+        const res = await fetchWithTimeout("/api/orders", {
           method: "POST",
           headers: apiHeaders({ "Content-Type": "application/json" }),
           body: JSON.stringify({
-            session_id: SESSION_ID,
-            table_number: TABLE_LABEL,
+            session_id: state.sessionId,
+            table_number: state.tableLabel,
             tip_percent: state.tipPercent,
-            idempotency_key: generateIdempotencyKey(),
+            idempotency_key: idempotencyKey,
           }),
         });
         const data = await res.json().catch(() => ({}));
         if (res.ok && data.order) {
+          clearCheckoutIdempotencyKey();
           state.cart = data.cart;
           renderCart();
           const statusEl = document.getElementById("check-status");
@@ -764,13 +1120,16 @@
           }
           startGuestOrderPolling(data.order.order_number);
           showToast(`Order ${data.order.order_number} sent to live Kitchen`);
+        } else if (res.status === 403 || res.status === 410) {
+          handleInvalidSession(data.detail);
         } else {
           showToast(data.detail || "Could not place order");
         }
       } catch (err) {
-        showToast("Network error while placing order");
+        // Keep idempotencyKey intact in sessionStorage so retry is deduplicated!
+        showToast("Network error while placing order — retrying will not double-charge");
       } finally {
-        placeBtn.disabled = false;
+        placeBtn.disabled = !state.hasDiningSession || !state.cart.items.length;
         placeBtn.textContent = "Place Order →";
       }
     });
@@ -785,28 +1144,37 @@
     const svgBtn = document.getElementById("btn-download-qr-svg");
     if (!container || !preview) return;
 
-    const res = await fetch(`/api/qr-info/${encodeURIComponent(tableSlug)}`);
-    if (!res.ok) return;
-    const info = await res.json();
-    const qrUrl = info.signed_url;
-    preview.textContent = qrUrl;
-    container.innerHTML = "";
-    container.dataset.signedUrl = qrUrl;
+    preview.textContent = "Generating signed session link...";
+    try {
+      const res = await fetchWithTimeout(`/api/qr-info/${encodeURIComponent(tableSlug)}`);
+      const info = await res.json().catch(() => ({}));
+      if (!res.ok) {
+        preview.textContent = info.detail || "Table unavailable.";
+        container.innerHTML = "";
+        return;
+      }
+      const qrUrl = info.signed_url;
+      preview.textContent = qrUrl;
+      container.innerHTML = "";
+      container.dataset.signedUrl = qrUrl;
 
-    if (svgBtn) {
-      svgBtn.href = `/api/qr/${encodeURIComponent(tableSlug)}`;
-    }
+      if (svgBtn) {
+        svgBtn.href = `/api/qr/${encodeURIComponent(tableSlug)}`;
+      }
 
-    if (typeof QRCode !== "undefined") {
-      new QRCode(container, {
-        text: qrUrl,
-        width: 180,
-        height: 180,
-        colorDark: "#241812",
-        colorLight: "#ffffff",
-      });
-    } else {
-      container.innerHTML = `<p style="font-size:12px;">Signed QR link: ${escapeHtml(qrUrl)}</p>`;
+      if (typeof QRCode !== "undefined") {
+        new QRCode(container, {
+          text: qrUrl,
+          width: 180,
+          height: 180,
+          colorDark: "#241812",
+          colorLight: "#ffffff",
+        });
+      } else {
+        container.innerHTML = `<p style="font-size:12px;">Signed QR link: ${escapeHtml(qrUrl)}</p>`;
+      }
+    } catch (_) {
+      preview.textContent = "Could not fetch QR link. Please try again.";
     }
   }
 
@@ -814,25 +1182,24 @@
     const reserveModal = document.getElementById("reserve-modal");
     const ordersModal = document.getElementById("orders-modal");
     const qrModal = document.getElementById("qr-modal");
+    const receiptModal = document.getElementById("receipt-modal");
 
-    const openReserve = () => reserveModal.classList.remove("hidden");
+    const openReserve = (e) => openModal(reserveModal, e && e.currentTarget);
     document.getElementById("btn-open-reserve").addEventListener("click", openReserve);
     document.getElementById("btn-hero-reserve").addEventListener("click", openReserve);
     const secReserve = document.getElementById("btn-section-reserve");
     if (secReserve) secReserve.addEventListener("click", openReserve);
-    document.getElementById("btn-close-reserve").addEventListener("click", () => {
-      reserveModal.classList.add("hidden");
-    });
+    document.getElementById("btn-close-reserve").addEventListener("click", () => closeModal(reserveModal));
 
     const qrSelect = document.getElementById("qr-table-select");
-    qrSelect.value = SESSION_ID;
-    document.getElementById("btn-open-qr").addEventListener("click", () => {
-      qrModal.classList.remove("hidden");
+    const openQr = (e) => {
+      openModal(qrModal, e && e.currentTarget);
       renderQRCode(qrSelect.value);
-    });
-    document.getElementById("btn-close-qr").addEventListener("click", () => {
-      qrModal.classList.add("hidden");
-    });
+    };
+    document.getElementById("btn-open-qr").addEventListener("click", openQr);
+    const bannerQrBtn = document.getElementById("btn-banner-open-qr");
+    if (bannerQrBtn) bannerQrBtn.addEventListener("click", openQr);
+    document.getElementById("btn-close-qr").addEventListener("click", () => closeModal(qrModal));
     qrSelect.addEventListener("change", () => renderQRCode(qrSelect.value));
 
     document.getElementById("btn-copy-qr-url").addEventListener("click", async () => {
@@ -848,6 +1215,10 @@
       if (url) window.location.href = url;
     });
 
+    document.getElementById("btn-close-receipt").addEventListener("click", () => closeModal(receiptModal));
+    document.getElementById("btn-dismiss-receipt").addEventListener("click", () => closeModal(receiptModal));
+    document.getElementById("btn-print-persisted-receipt").addEventListener("click", () => window.print());
+
     document.getElementById("reserve-form").addEventListener("submit", async (e) => {
       e.preventDefault();
       const submitBtn = document.getElementById("btn-submit-reserve");
@@ -861,7 +1232,7 @@
       payload.party_size = parseInt(payload.party_size, 10);
 
       try {
-        const res = await fetch("/api/reservations", {
+        const res = await fetchWithTimeout("/api/reservations", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify(payload),
@@ -895,52 +1266,73 @@
       cancelForm.addEventListener("submit", async (e) => {
         e.preventDefault();
         const code = document.getElementById("cancel-code-input").value.trim().toUpperCase();
+        const phone = document.getElementById("cancel-phone-input").value.trim();
         const fb = document.getElementById("cancel-feedback");
-        if (!code) return;
-        const res = await fetch(`/api/reservations/${encodeURIComponent(code)}/cancel`, {
-          method: "PATCH",
-        });
-        const data = await res.json().catch(() => ({}));
-        fb.textContent = res.ok
-          ? `Reservation ${escapeHtml(data.confirmation_code || code)} has been cancelled.`
-          : data.detail || "Reservation code not found.";
-        fb.classList.remove("hidden");
+        if (!code || !phone) return;
+        try {
+          const res = await fetchWithTimeout(`/api/reservations/${encodeURIComponent(code)}/cancel`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ guest_phone: phone }),
+          });
+          const data = await res.json().catch(() => ({}));
+          fb.textContent = res.ok
+            ? `Reservation ${data.confirmation_code || code} has been cancelled.`
+            : data.detail || "Could not cancel reservation.";
+          fb.classList.remove("hidden");
+        } catch (_) {
+          fb.textContent = "Network error while cancelling reservation.";
+          fb.classList.remove("hidden");
+        }
       });
     }
 
-    document.getElementById("btn-view-orders").addEventListener("click", async () => {
-      const res = await fetch(`/api/orders?session_id=${encodeURIComponent(SESSION_ID)}`, {
-        headers: apiHeaders(),
-      });
-      const data = await res.json().catch(() => ({ orders: [] }));
+    document.getElementById("btn-view-orders").addEventListener("click", async (e) => {
       const listEl = document.getElementById("orders-list");
-      listEl.innerHTML = data.orders && data.orders.length
-        ? data.orders
-            .map(
-              (o) => `
-            <div class="order-history-card">
-              <strong>${escapeHtml(o.order_number)}</strong> &bull; ${escapeHtml(o.table_number)} &bull; <strong>${formatMoney(o.total)}</strong> &bull; <em>${escapeHtml(o.status)}</em>
-              <div>${(o.items || []).map((i) => `${Number(i.quantity)}x ${escapeHtml(i.item_name)}`).join(", ")}</div>
-            </div>
-          `
-            )
-            .join("")
-        : "<p>No confirmed orders yet for this table.</p>";
-      ordersModal.classList.remove("hidden");
-    });
+      if (!state.hasDiningSession || state.sessionInvalid) {
+        listEl.innerHTML = "<p>Open your table's QR E-Menu to view orders for your current dining session.</p>";
+        openModal(ordersModal, e.currentTarget);
+        return;
+      }
+      listEl.innerHTML = "<p>Loading table orders...</p>";
+      openModal(ordersModal, e.currentTarget);
+      try {
+        const res = await fetchWithTimeout(`/api/orders?session_id=${encodeURIComponent(state.sessionId)}`, {
+          headers: apiHeaders(),
+        });
+        const data = await res.json().catch(() => ({ orders: [] }));
+        if (!res.ok) {
+          listEl.innerHTML = `<p>${escapeHtml(data.detail || "Could not load orders.")}</p>`;
+          return;
+        }
+        listEl.innerHTML =
+          data.orders && data.orders.length
+            ? data.orders
+                .map(
+                  (o) => `
+                <div class="order-history-card">
+                  <div><strong>${escapeHtml(o.order_number)}</strong> &bull; ${escapeHtml(o.table_number)} &bull; <strong>${formatMoney(o.total)}</strong> &bull; <em>${escapeHtml(o.status)}</em> (${escapeHtml(o.payment_status)})</div>
+                  <div>${(o.items || []).map((i) => `${Number(i.quantity)}x ${escapeHtml(i.item_name)}`).join(", ")}</div>
+                  <button type="button" class="btn btn-outline btn-sm" style="margin-top:6px;" data-view-receipt="${escapeHtml(o.order_number)}">View Receipt</button>
+                </div>
+              `
+                )
+                .join("")
+            : "<p>No confirmed orders yet for this dining session.</p>";
 
-    document.getElementById("btn-close-orders").addEventListener("click", () => {
-      ordersModal.classList.add("hidden");
-    });
-
-    // Escape key closes open modals
-    window.addEventListener("keydown", (e) => {
-      if (e.key === "Escape") {
-        reserveModal.classList.add("hidden");
-        ordersModal.classList.add("hidden");
-        qrModal.classList.add("hidden");
+        listEl.querySelectorAll("[data-view-receipt]").forEach((btn) => {
+          btn.addEventListener("click", () => {
+            closeModal(ordersModal);
+            openPersistedReceipt(btn.dataset.viewReceipt, btn);
+          });
+        });
+      } catch (_) {
+        listEl.innerHTML = "<p>Network error loading order history.</p>";
       }
     });
+
+    document.getElementById("btn-close-orders").addEventListener("click", () => closeModal(ordersModal));
+    bindGlobalModalKeyboard();
   }
 
   function renderPairingSuggestion(items) {
@@ -962,7 +1354,7 @@
       <button type="button" class="btn btn-primary btn-sm" id="btn-add-pairing">+ Pair</button>
     `;
     bar.classList.remove("hidden");
-    document.getElementById("btn-add-pairing").addEventListener("click", () => addToCart(pairing.id));
+    document.getElementById("btn-add-pairing").addEventListener("click", (e) => addToCart(pairing.id, e.currentTarget));
   }
 
   function showToast(msg) {
@@ -970,13 +1362,11 @@
     t.textContent = msg;
     t.classList.remove("hidden");
     clearTimeout(window.__toastTimer);
-    window.__toastTimer = setTimeout(() => t.classList.add("hidden"), 2800);
+    window.__toastTimer = setTimeout(() => t.classList.add("hidden"), 3000);
   }
 
   document.addEventListener("DOMContentLoaded", async () => {
-    document.getElementById("hero-table-badge").textContent = `${TABLE_LABEL} Active`;
-    document.getElementById("cart-table-eyebrow").textContent = `${TABLE_LABEL} • Live Order Surface`;
-    document.getElementById("check-table-label").textContent = TABLE_LABEL.toUpperCase();
+    updateSessionUI();
 
     if (window.Maison3D && window.Maison3D.Hero3DScene) {
       hero3d = new window.Maison3D.Hero3DScene("hero-3d-canvas");
@@ -998,13 +1388,35 @@
     bindCheckControls();
     const printBtn = document.getElementById("btn-print-check");
     if (printBtn) {
-      printBtn.addEventListener("click", () => window.print());
+      printBtn.addEventListener("click", (e) => {
+        if (state.activeOrderNumber) {
+          openPersistedReceipt(state.activeOrderNumber, e.currentTarget);
+        } else {
+          showToast("Place an order first to view its persisted receipt");
+        }
+      });
     }
     bindModals();
 
-    await ensureTableSignature();
-    await loadAppConfig();
-    await loadMenu();
-    await loadCart();
+    const menuSection = document.getElementById("menu");
+    if (menuSection) {
+      menuSection.addEventListener("keydown", (e) => {
+        if (e.key === "ArrowRight") flipToCategory(state.activeCatIndex + 1);
+        if (e.key === "ArrowLeft") flipToCategory(state.activeCatIndex - 1);
+      });
+    }
+
+    await Promise.allSettled([
+      loadAppConfig(),
+      loadTables(),
+      loadMenu(),
+      loadCart(),
+    ]);
+
+    // Restore active order tracking after page refresh
+    const savedOrder = loadSavedActiveOrderNumber();
+    if (savedOrder && state.hasDiningSession && !state.sessionInvalid) {
+      startGuestOrderPolling(savedOrder);
+    }
   });
 })();

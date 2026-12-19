@@ -3,9 +3,9 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Maison Bistro — 3D Interactive Dining &amp; Artisan Bakery</title>
+  <title>{{BRAND_NAME}} — 3D Interactive Dining &amp; Artisan Bakery</title>
   <meta name="description" content="Explore Maison Bistro's 3D interactive dining room, Sunset Scroll atmosphere, flip-book E-Menu, oak table cart, and table reservation system." />
-  <meta property="og:title" content="Maison Bistro — 3D Interactive Dining &amp; Artisan Bakery" />
+  <meta property="og:title" content="{{BRAND_NAME}} — 3D Interactive Dining &amp; Artisan Bakery" />
   <meta property="og:description" content="Browse the interactive E-Menu book, plate dishes onto your 3D oak table, and reserve a table." />
   <meta property="og:type" content="website" />
   <link rel="preconnect" href="https://fonts.googleapis.com" />
@@ -14,19 +14,12 @@
     href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
     rel="stylesheet"
   />
-  <link rel="stylesheet" href="/static/css/styles.css?v=8" />
+  <link rel="stylesheet" href="/static/css/styles.css?v=11" />
   <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
   <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
-  <script src="/static/js/scene3d.js?v=8" defer></script>
-  <script src="/static/js/app.js?v=8" defer></script>
-  <script type="application/ld+json" id="jsonld-restaurant">
-    {
-      "@context": "https://schema.org",
-      "@type": "Restaurant",
-      "name": "Maison Bistro",
-      "description": "3D Interactive Dining & Artisan Bakery"
-    }
-  </script>
+  <script src="/static/js/scene3d.js?v=11" defer></script>
+  <script src="/static/js/app.js?v=11" defer></script>
+  <script type="application/ld+json" id="jsonld-restaurant">{{JSONLD_RESTAURANT}}</script>
 </head>
 <body>
   <!-- Dynamic Sunset Scroll Atmosphere Layer -->
@@ -38,7 +31,7 @@
   <header class="navbar" id="navbar">
     <a href="#experience" class="brand">
       <span class="brand-crest" aria-hidden="true">M</span>
-      <span class="brand-name" id="nav-brand-name">MAISON BISTRO</span>
+      <span class="brand-name" id="nav-brand-name">{{BRAND_NAME}}</span>
     </a>
 
     <nav class="nav-links" aria-label="Primary navigation">
@@ -85,9 +78,9 @@
           </div>
 
           <div class="hero-pills">
-            <span class="info-pill" id="hero-hours-pill">08:00 &ndash; 22:30 Daily</span>
-            <span class="info-pill" id="hero-table-badge">Table 14 Active</span>
-            <span class="info-pill" id="hero-payment-pill">Pay at Table</span>
+            <span class="info-pill" id="hero-hours-pill">{{OPENING_HOURS}}</span>
+            <span class="info-pill" id="hero-table-badge">Menu Browse Mode</span>
+            <span class="info-pill" id="hero-payment-pill">{{PAYMENT_LABEL}}</span>
           </div>
         </div>
 
@@ -193,11 +186,11 @@
           <div class="book-spine"></div>
 
           <div class="book-page book-page-left" id="book-page-left">
-            <div class="page-inner" id="left-page-content"></div>
+            <div class="page-inner" id="left-page-content"><p class="chapter-desc">Loading menu chapters...</p></div>
           </div>
 
           <div class="book-page book-page-right" id="book-page-right">
-            <div class="page-inner" id="right-page-content"></div>
+            <div class="page-inner" id="right-page-content"><p class="chapter-desc">Preparing curated plates...</p></div>
           </div>
 
           <div class="flip-leaf" id="flip-leaf" aria-hidden="true">
@@ -223,11 +216,16 @@
     <!-- SECTION 3: PHOTOREALISTIC 3D OAK DINING TABLE CART & LIVE PAPER CHECK -->
     <section id="table-cart" class="cart-section">
       <div class="section-header">
-        <div class="eyebrow" id="cart-table-eyebrow">Table 14 &bull; Live Order Surface</div>
+        <div class="eyebrow" id="cart-table-eyebrow">Dine-In Ordering &bull; QR Table Session</div>
         <h2 class="section-title">Your Dining Table &amp; Bill</h2>
         <p class="section-subtitle">
           Every dish you order appears plated on your oak table. Drag to tilt the 3D view, adjust quantities directly, and place your order.
         </p>
+      </div>
+
+      <div class="session-banner" id="dine-in-session-banner" role="status" aria-live="polite">
+        <span id="dine-in-banner-text">You are browsing the menu. Scan your table&rsquo;s QR code (or select a table below) to start an isolated dine-in order session.</span>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-banner-open-qr">Scan / Select Table QR</button>
       </div>
 
       <div class="table-checkout-grid">
@@ -253,7 +251,7 @@
             <div class="table-empty-state" id="table-empty-state">
               <div class="empty-plate-icon" aria-hidden="true">&#127869;</div>
               <h3>Your Oak Table is Ready</h3>
-              <p>Add dishes from the E-Menu Book above to see them plated here.</p>
+              <p id="table-empty-desc">Scan your table&rsquo;s QR code to start ordering from the E-Menu Book.</p>
               <a href="#menu" class="btn btn-primary btn-sm">Browse E-Menu</a>
             </div>
           </div>
@@ -262,8 +260,8 @@
         <aside class="paper-check-wrap">
           <div class="paper-check" id="paper-check">
             <div class="check-crest" aria-hidden="true">M</div>
-            <div class="check-brand" id="check-brand-name">MAISON BISTRO</div>
-            <div class="check-meta"><span id="check-table-label">TABLE 14</span> &bull; CHECK #<span id="check-number">2408</span></div>
+            <div class="check-brand" id="check-brand-name">{{BRAND_NAME}}</div>
+            <div class="check-meta"><span id="check-table-label">BROWSE MODE</span> &bull; CHECK #<span id="check-number">&mdash;</span></div>
             <div class="check-divider"></div>
 
             <div class="check-items" id="check-items"></div>
@@ -273,11 +271,11 @@
             <div class="check-totals">
               <div class="check-row">
                 <span>Subtotal</span>
-                <span id="check-subtotal">&#8377;0.00</span>
+                <span id="check-subtotal">{{CURRENCY_SYMBOL}}0.00</span>
               </div>
               <div class="check-row">
-                <span id="check-tax-label">Tax (GST 5%)</span>
-                <span id="check-tax">&#8377;0.00</span>
+                <span id="check-tax-label">{{TAX_LABEL}}</span>
+                <span id="check-tax">{{CURRENCY_SYMBOL}}0.00</span>
               </div>
             </div>
 
@@ -298,18 +296,18 @@
             <div class="check-divider"></div>
             <div class="check-grand-total">
               <span>TOTAL</span>
-              <span id="check-total">&#8377;0.00</span>
+              <span id="check-total">{{CURRENCY_SYMBOL}}0.00</span>
             </div>
 
-            <button type="button" class="btn btn-gold btn-block" id="btn-place-order">
+            <button type="button" class="btn btn-gold btn-block" id="btn-place-order" disabled>
               Place Order &rarr;
             </button>
             <p class="check-payment-note" id="check-payment-note">
-              Payment is settled at the table (online payment gateway not connected).
+              {{PAYMENT_NOTE}}
             </p>
 
             <div class="check-status hidden" id="check-status" role="status" aria-live="polite"></div>
-            <button type="button" class="btn btn-outline btn-sm btn-block hidden" id="btn-print-check" style="margin-top:8px;">Print Receipt</button>
+            <button type="button" class="btn btn-outline btn-sm btn-block hidden" id="btn-print-check" style="margin-top:8px;">View &amp; Print Persisted Receipt</button>
             <a href="#" target="_blank" rel="noopener noreferrer" class="btn btn-whatsapp btn-sm btn-block hidden" id="btn-whatsapp-order" style="margin-top:8px;">Share Order on WhatsApp</a>
           </div>
         </aside>
@@ -322,22 +320,23 @@
         <div class="eyebrow">Table Reservations</div>
         <h2 class="section-title">Book or Manage Your Table</h2>
         <p class="section-subtitle">
-          Instant availability checks prevent overlapping bookings. Enter your phone number for confirmation.
+          Instant availability checks prevent overlapping bookings and respect seating preferences.
         </p>
       </div>
 
       <div class="reservations-actions-grid">
         <div class="contact-card">
           <h3>Reserve a Table</h3>
-          <p>Select your date, time (08:00 &ndash; 22:30), party size, and seating area. We&rsquo;ll assign an available table immediately.</p>
+          <p>Select your date, time ({{OPEN_TIME}} &ndash; {{CLOSE_TIME}}), party size, and seating area. We&rsquo;ll assign an available table immediately.</p>
           <button type="button" class="btn btn-primary" id="btn-section-reserve">Open Reservation Form</button>
         </div>
 
         <div class="contact-card">
           <h3>Cancel a Reservation</h3>
-          <p>Have a confirmation code (e.g. <code>RES-XXXXXX</code>)? Cancel it below to release your table.</p>
+          <p>Enter your confirmation code (<code>RES-XXXXXX</code>) and the phone number used when booking to release your table.</p>
           <form id="cancel-reserve-form" class="cancel-form">
             <input type="text" id="cancel-code-input" name="confirmation_code" required placeholder="RES-XXXXXX" aria-label="Reservation confirmation code" />
+            <input type="tel" id="cancel-phone-input" name="guest_phone" required placeholder="Phone used to book" aria-label="Guest phone number for verification" />
             <button type="submit" class="btn btn-outline">Cancel Booking</button>
           </form>
           <div class="form-feedback hidden" id="cancel-feedback" role="status" aria-live="polite"></div>
@@ -349,22 +348,22 @@
     <section id="contact" class="contact-section">
       <div class="section-header">
         <div class="eyebrow">Visit &amp; Contact</div>
-        <h2 class="section-title">Find Maison Bistro</h2>
+        <h2 class="section-title">Find {{BRAND_NAME}}</h2>
       </div>
 
       <div class="contact-grid">
         <div class="contact-card">
           <h4>Address</h4>
-          <p id="contact-address">Loading verified address...</p>
+          <p id="contact-address">{{ADDRESS}}</p>
         </div>
         <div class="contact-card">
           <h4>Hours</h4>
-          <p id="contact-hours">08:00 &ndash; 22:30 Daily</p>
-          <p class="muted-small" id="contact-timezone">Timezone: Asia/Kolkata</p>
+          <p id="contact-hours">{{OPENING_HOURS}}</p>
+          <p class="muted-small" id="contact-timezone">Timezone: {{TIMEZONE}}</p>
         </div>
         <div class="contact-card">
           <h4>Phone &amp; WhatsApp</h4>
-          <p id="contact-phone">Loading phone...</p>
+          <p id="contact-phone">{{PHONE_DISPLAY}}</p>
           <a href="#" target="_blank" rel="noopener noreferrer" class="wa-inline-link hidden" id="contact-whatsapp-link">
             Connect on WhatsApp &rarr;
           </a>
@@ -375,7 +374,7 @@
 
   <footer class="site-footer">
     <div class="footer-inner">
-      <span>&copy; <span id="footer-year">2026</span> <span id="footer-brand">Maison Bistro</span>. All rights reserved.</span>
+      <span>&copy; <span id="footer-year">2026</span> <span id="footer-brand">{{BRAND_NAME}}</span>. All rights reserved.</span>
       <div class="footer-links">
         <a href="#experience">Home</a>
         <a href="#about">About</a>
@@ -395,10 +394,10 @@
         <button type="button" class="modal-close" id="btn-close-qr" aria-label="Close QR modal">&times;</button>
       </div>
       <p class="qr-desc">
-        Guests scan this QR code at their table to open the live Maison Bistro E-Menu linked directly to their table number.
+        Each active table uses a unique signed dining session so carts and order history remain isolated per table seating.
       </p>
       <div class="qr-controls">
-        <label for="qr-table-select">Select Table:</label>
+        <label for="qr-table-select">Select Active Table:</label>
         <select id="qr-table-select">
           <option value="table-1">Table 1</option>
           <option value="table-4">Table 4</option>
@@ -423,7 +422,7 @@
   <div class="modal-backdrop hidden" id="reserve-modal" role="dialog" aria-modal="true" aria-labelledby="reserve-modal-title">
     <div class="modal-card">
       <div class="modal-header">
-        <h3 id="reserve-modal-title">Reserve a Table at Maison Bistro</h3>
+        <h3 id="reserve-modal-title">Reserve a Table at {{BRAND_NAME}}</h3>
         <button type="button" class="modal-close" id="btn-close-reserve" aria-label="Close reservation modal">&times;</button>
       </div>
       <form id="reserve-form" class="modal-form">
@@ -443,7 +442,7 @@
             <input type="date" name="reservation_date" id="reserve-date-input" required />
           </label>
           <label>Time
-            <input type="time" name="reservation_time" min="08:00" max="22:30" value="19:30" required />
+            <input type="time" name="reservation_time" id="reserve-time-input" min="{{OPEN_TIME}}" max="{{CLOSE_TIME}}" value="19:30" required />
           </label>
         </div>
         <label>Seating Preference
@@ -470,6 +469,21 @@
         <button type="button" class="modal-close" id="btn-close-orders" aria-label="Close orders modal">&times;</button>
       </div>
       <div id="orders-list" class="orders-list"></div>
+    </div>
+  </div>
+
+  <!-- Persisted Order Receipt Modal -->
+  <div class="modal-backdrop hidden" id="receipt-modal" role="dialog" aria-modal="true" aria-labelledby="receipt-modal-title">
+    <div class="modal-card receipt-modal-card">
+      <div class="modal-header">
+        <h3 id="receipt-modal-title">Official Order Receipt</h3>
+        <button type="button" class="modal-close" id="btn-close-receipt" aria-label="Close receipt modal">&times;</button>
+      </div>
+      <div id="receipt-body" class="receipt-body"></div>
+      <div class="qr-actions" style="margin-top:14px;">
+        <button type="button" class="btn btn-primary btn-sm" id="btn-print-persisted-receipt">Print Receipt</button>
+        <button type="button" class="btn btn-outline btn-sm" id="btn-dismiss-receipt">Close</button>
+      </div>
     </div>
   </div>
 

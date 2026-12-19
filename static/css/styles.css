@@ -1811,3 +1811,74 @@ html, body {
     scroll-behavior: auto !important;
   }
 }
+
+/* Accessible Paper Check quantity & remove controls (non-3D alternative) */
+.check-qty-controls {
+  display: inline-flex;
+  gap: 6px;
+  margin-top: 5px;
+}
+.check-qty-btn {
+  padding: 2px 8px;
+  border-radius: 6px;
+  border: 1px solid rgba(145, 108, 72, 0.35);
+  background: rgba(255, 255, 255, 0.85);
+  color: #241812;
+  font-size: 11.5px;
+  font-weight: 700;
+  cursor: pointer;
+}
+.check-qty-btn.remove {
+  color: #912018;
+  border-color: rgba(180, 35, 24, 0.3);
+}
+#btn-place-order:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+@media print {
+  .check-qty-controls { display: none !important; }
+}
+
+/* =========================================================
+   v3.1.0 SESSION BANNER & PERSISTED RECEIPT MODAL
+   ========================================================= */
+.session-banner {
+  max-width: 1120px;
+  margin: 0 auto 20px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  background: var(--glass-bg, rgba(255, 250, 243, 0.82));
+  border: 1px solid var(--glass-border, rgba(145, 108, 72, 0.28));
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 12px;
+  font-size: 14px;
+}
+.session-banner.error {
+  background: rgba(180, 35, 24, 0.14);
+  border-color: rgba(180, 35, 24, 0.4);
+  color: #7f1d1d;
+}
+.receipt-sheet {
+  background: #fffdf8;
+  color: #241812;
+  border: 1px dashed rgba(145, 108, 72, 0.4);
+  border-radius: 12px;
+  padding: 16px;
+  font-size: 13.5px;
+}
+.receipt-head {
+  text-align: center;
+  margin-bottom: 10px;
+}
+.cancel-form {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.cancel-form input {
+  flex: 1 1 150px;
+}

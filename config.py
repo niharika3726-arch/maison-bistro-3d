@@ -1,13 +1,23 @@
 """Centralized business and runtime configuration for Maison Bistro.
 
 Unverified real-world business details use explicit placeholders or environment
-variables rather than invented claims. Set these variables in your `.env` file
-or Render dashboard before going live.
+variables rather than invented claims.
 """
 
 import os
 from dataclasses import dataclass
+from datetime import timezone, tzinfo
 from zoneinfo import ZoneInfo
+
+
+def _parse_hhmm(value: str, fallback: tuple[int, int]) -> tuple[int, int]:
+    try:
+        hh, mm = map(int, value.strip().split(":"))
+        if 0 <= hh <= 23 and 0 <= mm <= 59:
+            return hh, mm
+    except Exception:
+        pass
+    return fallback
 
 
 @dataclass(frozen=True)
@@ -23,32 +33,47 @@ class BusinessConfig:
     timezone_name: str = os.getenv("MAISON_TIMEZONE", "Asia/Kolkata")
     currency_code: str = os.getenv("MAISON_CURRENCY", "INR")
     currency_symbol: str = os.getenv("MAISON_CURRENCY_SYMBOL", "₹")
-    # Default tax rate as percentage basis points (e.g., 5.0% GST = 0.05)
     tax_rate: float = float(os.getenv("MAISON_TAX_RATE", "0.05"))
     tax_label: str = os.getenv("MAISON_TAX_LABEL", "Tax (GST 5%)")
-    opening_hours: str = os.getenv("MAISON_HOURS", "08:00 – 22:30 Daily")
+    open_time: str = os.getenv("MAISON_OPEN_TIME", "08:00")
+    close_time: str = os.getenv("MAISON_CLOSE_TIME", "22:30")
+    reservation_duration_minutes: int = int(
+        os.getenv("MAISON_RESERVATION_DURATION_MIN", "90")
+    )
+    opening_hours: str = os.getenv("MAISON_HOURS", "")
     phone_display: str = os.getenv(
-        "MAISON_PHONE_DISPLAY", "Set MAISON_PHONE_DISPLAY"
+        "MAISON_PHONE_DISPLAY", "Phone pending verification (set MAISON_PHONE_DISPLAY)"
     )
     whatsapp_number: str = os.getenv("MAISON_WHATSAPP_NUMBER", "")
-    # Comma-separated allowed CORS origins in production
     allowed_origins: str = os.getenv("MAISON_ALLOWED_ORIGINS", "")
-    # Security flags
-    env: str = os.getenv("MAISON_ENV", "development")
-    cookie_secure: bool = os.getenv("MAISON_COOKIE_SECURE", "auto") == "true"
-    # Optional payment gateway credentials (never exposed to frontend)
-    payment_provider: str = os.getenv("MAISON_PAYMENT_PROVIDER", "pay_at_table")
-    razorpay_key_id: str = os.getenv("RAZORPAY_KEY_ID", "")
-    razorpay_key_secret: str = os.getenv("RAZORPAY_KEY_SECRET", "")
-    stripe_secret_key: str = os.getenv("STRIPE_SECRET_KEY", "")
-    stripe_webhook_secret: str = os.getenv("STRIPE_WEBHOOK_SECRET", "")
+    trust_proxy: bool = os.getenv("MAISON_TRUST_PROXY", "false").lower() == "true"
+    env: str = os.getenv("MAISON_ENV", "development").lower()
+    cookie_secure: bool = os.getenv("MAISON_COOKIE_SECURE", "auto").lower() == "true"
+    # Pay-at-table is the only active mode unless a verified gateway is integrated
+    payment_provider: str = "pay_at_table"
 
     @property
-    def tz(self) -> ZoneInfo:
+    def hours_display(self) -> str:
+        if self.opening_hours:
+            return self.opening_hours
+        return f"{self.open_time} – {self.close_time} Daily"
+
+    @property
+    def open_minutes(self) -> int:
+        hh, mm = _parse_hhmm(self.open_time, (8, 0))
+        return hh * 60 + mm
+
+    @property
+    def close_minutes(self) -> int:
+        hh, mm = _parse_hhmm(self.close_time, (22, 30))
+        return hh * 60 + mm
+
+    @property
+    def tz(self) -> tzinfo:
         try:
             return ZoneInfo(self.timezone_name)
         except Exception:
-            return ZoneInfo("UTC")
+            return timezone.utc
 
     @property
     def whatsapp_configured(self) -> bool:
@@ -58,14 +83,6 @@ class BusinessConfig:
     @property
     def whatsapp_digits(self) -> str:
         return "".join(ch for ch in self.whatsapp_number if ch.isdigit())
-
-    @property
-    def online_payment_configured(self) -> bool:
-        if self.payment_provider == "razorpay":
-            return bool(self.razorpay_key_id and self.razorpay_key_secret)
-        if self.payment_provider == "stripe":
-            return bool(self.stripe_secret_key)
-        return False
 
     def public_dict(self) -> dict:
         return {
@@ -78,14 +95,15 @@ class BusinessConfig:
             "currency_symbol": self.currency_symbol,
             "tax_rate": self.tax_rate,
             "tax_label": self.tax_label,
-            "opening_hours": self.opening_hours,
+            "open_time": self.open_time,
+            "close_time": self.close_time,
+            "reservation_duration_minutes": self.reservation_duration_minutes,
+            "opening_hours": self.hours_display,
             "phone_display": self.phone_display,
             "whatsapp_configured": self.whatsapp_configured,
             "whatsapp_number": self.whatsapp_digits if self.whatsapp_configured else "",
-            "payment_mode": (
-                self.payment_provider if self.online_payment_configured else "pay_at_table"
-            ),
-            "online_payment_configured": self.online_payment_configured,
+            "payment_mode": "pay_at_table",
+            "online_payment_configured": False,
         }
 
 

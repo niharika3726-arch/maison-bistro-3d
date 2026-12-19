@@ -69,9 +69,42 @@
     }
     .ws-dot.online { background: #4cd97b; box-shadow: 0 0 10px #4cd97b; }
     .ws-dot.offline { background: #f28482; box-shadow: 0 0 10px #f28482; }
-    .grid {
+    .error-banner {
       max-width: 1240px;
-      margin: 0 auto;
+      margin: 0 auto 18px;
+      padding: 12px 16px;
+      border-radius: 12px;
+      background: rgba(242, 132, 130, 0.16);
+      border: 1px solid rgba(242, 132, 130, 0.4);
+      color: #fca5a5;
+      display: none;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      font-size: 13.5px;
+    }
+    .section-wrap {
+      max-width: 1240px;
+      margin: 0 auto 28px;
+    }
+    .section-heading {
+      font-family: "Cormorant Garamond", serif;
+      font-size: 26px;
+      margin: 0 0 14px;
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
+    .count-pill {
+      font-family: "Plus Jakarta Sans", sans-serif;
+      font-size: 12px;
+      font-weight: 700;
+      padding: 3px 10px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.1);
+      color: var(--gold);
+    }
+    .grid {
       display: grid;
       grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
       gap: 18px;
@@ -86,7 +119,7 @@
       gap: 12px;
       box-shadow: 0 16px 36px rgba(0, 0, 0, 0.32);
     }
-    .ticket.COMPLETED, .ticket.CANCELLED { opacity: 0.62; }
+    .ticket.COMPLETED, .ticket.CANCELLED { opacity: 0.72; }
     .ticket-head {
       display: flex;
       justify-content: space-between;
@@ -107,6 +140,16 @@
     .badge.READY { background: rgba(96, 165, 250, 0.22); color: #93c5fd; }
     .badge.COMPLETED { background: rgba(76, 217, 123, 0.2); color: #6ee798; }
     .badge.CANCELLED { background: rgba(242, 132, 130, 0.2); color: #fca5a5; }
+    .pay-tag {
+      display: inline-block;
+      padding: 2px 7px;
+      border-radius: 6px;
+      font-size: 11px;
+      font-weight: 700;
+      margin-left: 4px;
+    }
+    .pay-tag.PAID { background: rgba(76, 217, 123, 0.2); color: #6ee798; }
+    .pay-tag.UNPAID { background: rgba(246, 201, 120, 0.16); color: #f6c978; }
     .items {
       border-top: 1px dashed var(--border);
       border-bottom: 1px dashed var(--border);
@@ -123,8 +166,8 @@
       margin-left: 18px;
     }
     .actions {
-      display: grid;
-      grid-template-columns: repeat(2, 1fr);
+      display: flex;
+      flex-wrap: wrap;
       gap: 8px;
     }
     button, .link-btn {
@@ -146,6 +189,11 @@
       color: #1f140d;
       border-color: var(--gold);
     }
+    button.paid-btn {
+      background: rgba(76, 217, 123, 0.18);
+      color: #6ee798;
+      border-color: rgba(76, 217, 123, 0.4);
+    }
     button.danger {
       color: #fca5a5;
       border-color: rgba(242, 132, 130, 0.35);
@@ -156,7 +204,7 @@
       font-size: 13.5px;
       font-weight: 600;
     }
-    .meta-line { font-size: 12px; color: var(--muted); }
+    .meta-line { font-size: 12px; color: var(--muted); margin-top: 2px; }
     .empty { color: var(--muted); grid-column: 1 / -1; }
   </style>
 </head>
@@ -171,18 +219,63 @@
         <span class="ws-dot" id="ws-dot"></span>
         <span id="ws-status">Connecting...</span>
       </div>
+      <button type="button" id="btn-refresh">Refresh Orders</button>
       <a href="/admin" class="link-btn">Admin</a>
       <button type="button" id="btn-logout">Sign Out</button>
     </div>
   </div>
 
-  <div class="grid" id="tickets-grid"></div>
+  <div class="error-banner" id="error-banner" role="alert">
+    <span id="error-text"></span>
+    <button type="button" id="btn-retry-load">Retry</button>
+  </div>
+
+  <section class="section-wrap">
+    <h2 class="section-heading">Active Tickets <span class="count-pill" id="active-count">0</span></h2>
+    <div class="grid" id="active-grid">
+      <p class="empty">Loading kitchen orders...</p>
+    </div>
+  </section>
+
+  <section class="section-wrap">
+    <h2 class="section-heading">Completed Tickets <span class="count-pill" id="completed-count">0</span></h2>
+    <div class="grid" id="completed-grid">
+      <p class="empty">No completed tickets yet.</p>
+    </div>
+  </section>
+
+  <section class="section-wrap">
+    <h2 class="section-heading">Cancelled Tickets <span class="count-pill" id="cancelled-count">0</span></h2>
+    <div class="grid" id="cancelled-grid">
+      <p class="empty">No cancelled tickets.</p>
+    </div>
+  </section>
 
   <script>
     const ordersMap = new Map();
+    const ALLOWED_FALLBACK = {
+      PENDING: ["CONFIRMED", "CANCELLED"],
+      CONFIRMED: ["PREPARING", "CANCELLED"],
+      PREPARING: ["READY", "CANCELLED"],
+      READY: ["COMPLETED", "CANCELLED"],
+      COMPLETED: [],
+      CANCELLED: [],
+    };
+    const ACTION_LABELS = {
+      CONFIRMED: { text: "Confirm", cls: "primary" },
+      PREPARING: { text: "Start Preparing", cls: "primary" },
+      READY: { text: "Mark Ready", cls: "primary" },
+      COMPLETED: { text: "Mark Completed", cls: "primary" },
+      CANCELLED: { text: "Cancel", cls: "danger" },
+    };
+
     let currencySymbol = "₹";
     let retryDelay = 1000;
     let wsConnected = false;
+    let heartbeatTimer = null;
+    let handshakeTimer = null;
+    let reconnectTimer = null;
+    let activeWs = null;
 
     function escapeHtml(val) {
       return String(val == null ? "" : val)
@@ -200,19 +293,36 @@
       text.textContent = label;
     }
 
-    function renderOrders() {
-      const grid = document.getElementById("tickets-grid");
-      const list = Array.from(ordersMap.values()).sort((a, b) => b.id - a.id);
-      if (!list.length) {
-        grid.innerHTML = "<p class='empty'>No active orders yet. New table orders will appear here live.</p>";
-        return;
-      }
-      grid.innerHTML = list.map((o) => `
+    function showError(msg) {
+      const banner = document.getElementById("error-banner");
+      document.getElementById("error-text").textContent = msg;
+      banner.style.display = "flex";
+    }
+
+    function clearError() {
+      document.getElementById("error-banner").style.display = "none";
+    }
+
+    function ticketHtml(o) {
+      const allowed = Array.isArray(o.allowed_next) ? o.allowed_next : (ALLOWED_FALLBACK[o.status] || []);
+      const isPaid = o.payment_status === "PAID";
+      const actionBtns = allowed.map((st) => {
+        const meta = ACTION_LABELS[st] || { text: st, cls: "" };
+        return `<button type="button" class="${meta.cls}" data-order="${escapeHtml(o.order_number)}" data-status="${escapeHtml(st)}">${escapeHtml(meta.text)}</button>`;
+      }).join("");
+      const payBtn = (!isPaid && o.status !== "CANCELLED")
+        ? `<button type="button" class="paid-btn" data-pay-order="${escapeHtml(o.order_number)}">Mark Paid (Table)</button>`
+        : "";
+
+      return `
         <div class="ticket ${escapeHtml(o.status)}">
           <div class="ticket-head">
             <div>
               <strong>${escapeHtml(o.order_number)}</strong> &bull; ${escapeHtml(o.table_number)}
-              <div class="meta-line">Total: ${escapeHtml(currencySymbol)}${Number(o.total || 0).toFixed(2)} &bull; ${escapeHtml(o.payment_status || "PAY_AT_TABLE")}</div>
+              <div class="meta-line">
+                Total: ${escapeHtml(currencySymbol)}${Number(o.total || 0).toFixed(2)}
+                <span class="pay-tag ${isPaid ? "PAID" : "UNPAID"}">${escapeHtml(o.payment_status || "PAY_AT_TABLE")}</span>
+              </div>
             </div>
             <span class="badge ${escapeHtml(o.status)}">${escapeHtml(o.status)}</span>
           </div>
@@ -224,17 +334,38 @@
               </div>
             `).join("")}
           </div>
-          <div class="actions">
-            <button type="button" data-order="${escapeHtml(o.order_number)}" data-status="PREPARING">Preparing</button>
-            <button type="button" data-order="${escapeHtml(o.order_number)}" data-status="READY">Ready</button>
-            <button type="button" class="primary" data-order="${escapeHtml(o.order_number)}" data-status="COMPLETED">Completed</button>
-            <button type="button" class="danger" data-order="${escapeHtml(o.order_number)}" data-status="CANCELLED">Cancel</button>
-          </div>
+          ${(actionBtns || payBtn) ? `<div class="actions">${actionBtns}${payBtn}</div>` : ""}
         </div>
-      `).join("");
+      `;
+    }
 
-      grid.querySelectorAll("button[data-order]").forEach((btn) => {
+    function renderOrders() {
+      const list = Array.from(ordersMap.values()).sort((a, b) => b.id - a.id);
+      const active = list.filter((o) => o.status !== "COMPLETED" && o.status !== "CANCELLED");
+      const completed = list.filter((o) => o.status === "COMPLETED");
+      const cancelled = list.filter((o) => o.status === "CANCELLED");
+
+      document.getElementById("active-count").textContent = String(active.length);
+      document.getElementById("completed-count").textContent = String(completed.length);
+      document.getElementById("cancelled-count").textContent = String(cancelled.length);
+
+      document.getElementById("active-grid").innerHTML = active.length
+        ? active.map(ticketHtml).join("")
+        : "<p class='empty'>No active orders right now. New table orders will appear here live.</p>";
+
+      document.getElementById("completed-grid").innerHTML = completed.length
+        ? completed.map(ticketHtml).join("")
+        : "<p class='empty'>No completed tickets yet.</p>";
+
+      document.getElementById("cancelled-grid").innerHTML = cancelled.length
+        ? cancelled.map(ticketHtml).join("")
+        : "<p class='empty'>No cancelled tickets.</p>";
+
+      document.querySelectorAll("button[data-order]").forEach((btn) => {
         btn.addEventListener("click", () => setStatus(btn.dataset.order, btn.dataset.status));
+      });
+      document.querySelectorAll("button[data-pay-order]").forEach((btn) => {
+        btn.addEventListener("click", () => markOrderPaid(btn.dataset.payOrder));
       });
     }
 
@@ -249,64 +380,138 @@
     }
 
     async function loadOrders() {
-      const res = await fetch("/api/kitchen/orders");
-      if (res.status === 401) {
-        window.location.href = "/login?next=/kitchen";
-        return;
+      try {
+        const res = await fetch("/api/kitchen/orders");
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = "/login?next=/kitchen";
+          return;
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        // Replace entire map cleanly to avoid stale orders after reconnect
+        ordersMap.clear();
+        (data.orders || []).forEach((o) => ordersMap.set(o.order_number, o));
+        clearError();
+        renderOrders();
+      } catch (err) {
+        showError("Could not sync kitchen orders. Retrying automatically.");
       }
-      if (!res.ok) return;
-      const data = await res.json();
-      (data.orders || []).forEach((o) => ordersMap.set(o.order_number, o));
-      renderOrders();
     }
 
     async function setStatus(orderNumber, status) {
-      const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}/status`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ status }),
-      });
-      if (res.ok) {
-        const data = await res.json();
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}/status`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ status }),
+        });
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = "/login?next=/kitchen";
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.detail || `Failed to update ${orderNumber}.`);
+          await loadOrders();
+          return;
+        }
+        clearError();
         if (data.order) {
           ordersMap.set(data.order.order_number, data.order);
           renderOrders();
         }
-      } else if (res.status === 401) {
-        window.location.href = "/login?next=/kitchen";
+      } catch (_) {
+        showError(`Network error updating ${orderNumber}. Please try again.`);
       }
     }
 
+    async function markOrderPaid(orderNumber) {
+      try {
+        const res = await fetch(`/api/orders/${encodeURIComponent(orderNumber)}/payment`, {
+          method: "PATCH",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payment_status: "PAID" }),
+        });
+        if (res.status === 401 || res.status === 403) {
+          window.location.href = "/login?next=/kitchen";
+          return;
+        }
+        const data = await res.json().catch(() => ({}));
+        if (!res.ok) {
+          showError(data.detail || `Could not settle payment for ${orderNumber}.`);
+          return;
+        }
+        clearError();
+        if (data.order) {
+          ordersMap.set(data.order.order_number, data.order);
+          renderOrders();
+        }
+      } catch (_) {
+        showError(`Network error settling payment for ${orderNumber}.`);
+      }
+    }
+
+    function clearTimers() {
+      if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+      if (handshakeTimer) { clearTimeout(handshakeTimer); handshakeTimer = null; }
+      if (reconnectTimer) { clearTimeout(reconnectTimer); reconnectTimer = null; }
+    }
+
     function connectWs() {
+      clearTimers();
+      setWsState("connecting", "Connecting...");
       const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
       let ws;
       try {
         ws = new WebSocket(`${proto}//${window.location.host}/ws/kitchen`);
       } catch (_) {
+        setWsState("offline", "Error (Polling)");
         scheduleReconnect();
         return;
       }
+      activeWs = ws;
+
+      handshakeTimer = setTimeout(() => {
+        if (ws.readyState !== WebSocket.OPEN) {
+          setWsState("offline", "Timeout (Polling)");
+          try { ws.close(); } catch (_) {}
+        }
+      }, 8000);
+
       ws.onopen = () => {
+        clearTimeout(handshakeTimer);
         wsConnected = true;
         retryDelay = 1000;
-        setWsState("online", "Live WebSocket Connected");
+        setWsState("online", "Connected (Live)");
+        // Immediately replace map with authoritative server state
+        loadOrders();
+        heartbeatTimer = setInterval(() => {
+          if (ws.readyState === WebSocket.OPEN) {
+            try { ws.send("ping"); } catch (_) {}
+          }
+        }, 25000);
       };
+
       ws.onmessage = (evt) => {
         try {
           const msg = JSON.parse(evt.data);
+          if (msg.type === "pong") return;
           if (msg.order && msg.order.order_number) {
             ordersMap.set(msg.order.order_number, msg.order);
             renderOrders();
           }
         } catch (_) {}
       };
+
       ws.onerror = () => {
         wsConnected = false;
-        setWsState("offline", "Connection error (polling)");
+        setWsState("offline", "Error (Polling)");
       };
+
       ws.onclose = (evt) => {
+        clearTimers();
         wsConnected = false;
-        if (evt.code === 4401) {
+        if (evt.code === 4401 || evt.code === 4403) {
           window.location.href = "/login?next=/kitchen";
           return;
         }
@@ -318,10 +523,13 @@
     function scheduleReconnect() {
       const delay = retryDelay;
       retryDelay = Math.min(30000, retryDelay * 2);
-      setTimeout(connectWs, delay);
+      reconnectTimer = setTimeout(connectWs, delay);
     }
 
+    document.getElementById("btn-refresh").addEventListener("click", loadOrders);
+    document.getElementById("btn-retry-load").addEventListener("click", loadOrders);
     document.getElementById("btn-logout").addEventListener("click", async () => {
+      if (activeWs) try { activeWs.close(); } catch (_) {}
       await fetch("/api/auth/logout", { method: "POST" });
       window.location.href = "/login";
     });
@@ -330,7 +538,6 @@
       await loadConfig();
       await loadOrders();
       connectWs();
-      // Fallback polling every 15s when WebSocket is unavailable
       setInterval(() => {
         if (!wsConnected) loadOrders();
       }, 15000);
