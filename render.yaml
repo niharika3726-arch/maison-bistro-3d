@@ -1,0 +1,23 @@
+services:
+  - type: web
+    name: maison-bistro-3d
+    runtime: python
+    buildCommand: pip install -r requirements.txt
+    startCommand: uvicorn app:app --host 0.0.0.0 --port $PORT
+    healthCheckPath: /api/health
+    plan: free
+    envVars:
+      - key: MAISON_ENV
+        value: production
+      - key: MAISON_SECRET_KEY
+        generateValue: true
+      - key: MAISON_CURRENCY
+        value: INR
+      - key: MAISON_CURRENCY_SYMBOL
+        value: "₹"
+      - key: MAISON_TAX_RATE
+        value: "0.05"
+      - key: MAISON_TIMEZONE
+        value: Asia/Kolkata
+      - key: MAISON_COOKIE_SECURE
+        value: "true"

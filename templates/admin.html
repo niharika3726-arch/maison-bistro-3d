@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Maison Bistro — Manager &amp; Reservations Dashboard</title>
+  <title>Maison Bistro — Admin Dashboard</title>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
@@ -18,6 +18,7 @@
       --text: #241812;
       --muted: #685242;
       --accent: #b95736;
+      --ok: #1b8a46;
     }
     * { box-sizing: border-box; }
     body {
@@ -25,24 +26,76 @@
       font-family: "Plus Jakarta Sans", sans-serif;
       background: var(--bg);
       color: var(--text);
-      padding: 28px;
+      padding: 24px;
     }
-    .container { max-width: 1180px; margin: 0 auto; }
+    .container { max-width: 1240px; margin: 0 auto; }
     .topbar {
       display: flex;
       justify-content: space-between;
       align-items: center;
-      margin-bottom: 24px;
+      flex-wrap: wrap;
+      gap: 14px;
+      margin-bottom: 20px;
       padding-bottom: 14px;
       border-bottom: 1px solid var(--border);
     }
-    h1 { font-family: "Cormorant Garamond", serif; font-size: 36px; margin: 0; }
+    .topbar-actions {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      align-items: center;
+    }
+    h1 { font-family: "Cormorant Garamond", serif; font-size: 36px; margin: 4px 0 0; }
     a.back { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13.5px; }
+    .btn {
+      display: inline-flex;
+      align-items: center;
+      padding: 8px 14px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: #fff;
+      color: var(--text);
+      font-family: inherit;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+    }
+    .btn-accent { background: var(--accent); color: #fff; border-color: var(--accent); }
+    .btn-sm { padding: 5px 10px; font-size: 12px; }
+    .btn-danger { color: #b42318; border-color: rgba(180, 35, 24, 0.3); }
+    .btn:focus-visible, input:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+    .filters {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: end;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 14px 16px;
+      margin-bottom: 20px;
+    }
+    .filters label {
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+      font-size: 12px;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .filters input {
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      font-family: inherit;
+      font-size: 13px;
+    }
     .kpi-grid {
       display: grid;
       grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
       gap: 16px;
-      margin-bottom: 26px;
+      margin-bottom: 22px;
     }
     .kpi-card {
       background: var(--card);
@@ -56,24 +109,42 @@
       display: grid;
       grid-template-columns: 1fr 1fr;
       gap: 20px;
+      margin-bottom: 20px;
     }
     .panel {
       background: var(--card);
       border: 1px solid var(--border);
       border-radius: 18px;
-      padding: 22px;
+      padding: 20px;
+      overflow-x: auto;
     }
-    .panel h2 { font-family: "Cormorant Garamond", serif; font-size: 26px; margin: 0 0 14px; }
+    .panel h2 { font-family: "Cormorant Garamond", serif; font-size: 26px; margin: 0 0 12px; }
     .row {
       display: flex;
       justify-content: space-between;
       align-items: center;
+      gap: 12px;
       padding: 10px 0;
       border-bottom: 1px dashed var(--border);
       font-size: 13.5px;
     }
     .row:last-child { border-bottom: none; }
-    @media (max-width: 820px) { .panels { grid-template-columns: 1fr; } }
+    .muted { font-size: 12px; color: var(--muted); }
+    .pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: rgba(145, 108, 72, 0.14);
+    }
+    .pill.CANCELLED { background: rgba(180, 35, 24, 0.12); color: #b42318; }
+    .pill.CONFIRMED { background: rgba(27, 138, 70, 0.12); color: var(--ok); }
+    .table-wrap { overflow-x: auto; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--border); }
+    th { font-size: 11.5px; text-transform: uppercase; color: var(--muted); }
+    @media (max-width: 860px) { .panels { grid-template-columns: 1fr; } }
   </style>
 </head>
 <body>
@@ -81,10 +152,28 @@
     <div class="topbar">
       <div>
         <a href="/" class="back">&larr; Back to Maison Bistro</a>
-        <h1>Manager &amp; Reservations Dashboard</h1>
+        <h1>Admin &amp; Operations Dashboard</h1>
       </div>
-      <a href="/kitchen" class="back">Open Kitchen Display &rarr;</a>
+      <div class="topbar-actions">
+        <a href="/kitchen" class="btn">Kitchen Display</a>
+        <a href="/api/admin/export/orders.csv" class="btn">Export Orders CSV</a>
+        <button type="button" class="btn" id="btn-logout">Sign Out</button>
+      </div>
     </div>
+
+    <form class="filters" id="filter-form">
+      <label>From Date
+        <input type="date" id="date-from" />
+      </label>
+      <label>To Date
+        <input type="date" id="date-to" />
+      </label>
+      <label>Search (guest, phone, code, order #)
+        <input type="search" id="search-input" placeholder="e.g. RES- or MB-" />
+      </label>
+      <button type="submit" class="btn btn-accent">Apply Filters</button>
+      <button type="button" class="btn" id="btn-reset">Reset</button>
+    </form>
 
     <div class="kpi-grid" id="kpi-grid"></div>
 
@@ -98,39 +187,167 @@
         <div id="reservations-list"></div>
       </div>
     </div>
+
+    <div class="panels">
+      <div class="panel">
+        <h2>Recent Orders</h2>
+        <div class="table-wrap" id="recent-orders"></div>
+      </div>
+      <div class="panel">
+        <h2>Menu Availability</h2>
+        <div id="menu-list"></div>
+      </div>
+    </div>
   </div>
 
   <script>
-    async function loadAdmin() {
-      const res = await fetch("/api/admin/summary");
-      const data = await res.json();
+    let latestData = null;
+
+    function escapeHtml(val) {
+      return String(val == null ? "" : val)
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+    }
+
+    function render() {
+      if (!latestData) return;
+      const data = latestData;
+      const sym = data.currency_symbol || "₹";
+      const q = (document.getElementById("search-input").value || "").trim().toLowerCase();
 
       document.getElementById("kpi-grid").innerHTML = `
-        <div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-value">$${Number(data.total_revenue).toFixed(2)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Confirmed Orders</div><div class="kpi-value">${data.total_orders}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Average Check</div><div class="kpi-value">$${Number(data.avg_check).toFixed(2)}</div></div>
-        <div class="kpi-card"><div class="kpi-label">Reservations</div><div class="kpi-value">${data.reservations.length}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-value">${escapeHtml(sym)}${Number(data.total_revenue || 0).toFixed(2)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Confirmed Orders</div><div class="kpi-value">${Number(data.total_orders || 0)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Average Check</div><div class="kpi-value">${escapeHtml(sym)}${Number(data.avg_check || 0).toFixed(2)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Reservations</div><div class="kpi-value">${(data.reservations || []).length}</div></div>
       `;
 
-      document.getElementById("top-dishes").innerHTML = data.top_dishes.length
-        ? data.top_dishes.map((d) => `<div class="row"><span>${d.item_name}</span><strong>${d.total_qty} sold</strong></div>`).join("")
-        : "<p style='color:#685242;'>No orders recorded yet.</p>";
+      document.getElementById("top-dishes").innerHTML = (data.top_dishes || []).length
+        ? data.top_dishes.map((d) => `<div class="row"><span>${escapeHtml(d.item_name)}</span><strong>${Number(d.total_qty)} sold</strong></div>`).join("")
+        : "<p class='muted'>No orders recorded yet.</p>";
 
-      document.getElementById("reservations-list").innerHTML = data.reservations.length
-        ? data.reservations.map((r) => `
-          <div class="row">
-            <div>
-              <strong>${r.guest_name}</strong> (${r.party_size} guests) &bull; ${r.seating_preference}
-              <div style="font-size:12px;color:#685242;">${r.reservation_date} at ${r.reservation_time} &bull; ${r.confirmation_code}</div>
-              <div style="font-size:12px;margin-top:3px;">
-                &#128222; ${r.guest_phone || "No phone"}
-                ${r.guest_phone ? `&bull; <a href="https://wa.me/${r.guest_phone.replace(/\D/g, '')}" target="_blank" style="color:#1b8a46;font-weight:600;text-decoration:none;">Message on WhatsApp</a>` : ""}
+      const reservations = (data.reservations || []).filter((r) => {
+        if (!q) return true;
+        return [r.guest_name, r.guest_phone, r.confirmation_code, r.reservation_date]
+          .some((f) => String(f || "").toLowerCase().includes(q));
+      });
+      document.getElementById("reservations-list").innerHTML = reservations.length
+        ? reservations.map((r) => {
+            const digits = String(r.guest_phone || "").replace(/\D/g, "");
+            const status = r.status || "CONFIRMED";
+            return `
+              <div class="row">
+                <div>
+                  <strong>${escapeHtml(r.guest_name)}</strong> (${Number(r.party_size)} guests) &bull; ${escapeHtml(r.seating_preference)}
+                  <span class="pill ${escapeHtml(status)}">${escapeHtml(status)}</span>
+                  <div class="muted">${escapeHtml(r.reservation_date)} at ${escapeHtml(r.reservation_time)} &bull; ${escapeHtml(r.confirmation_code)}</div>
+                  <div class="muted">
+                    ${escapeHtml(r.guest_phone || "No phone")}
+                    ${digits ? `&bull; <a href="https://wa.me/${escapeHtml(digits)}" target="_blank" rel="noopener noreferrer" style="color:#1b8a46;font-weight:600;text-decoration:none;">WhatsApp</a>` : ""}
+                  </div>
+                </div>
+                ${status !== "CANCELLED" ? `<button type="button" class="btn btn-sm btn-danger" data-cancel-res="${escapeHtml(r.confirmation_code)}">Cancel</button>` : ""}
               </div>
+            `;
+          }).join("")
+        : "<p class='muted'>No matching reservations.</p>";
+
+      document.querySelectorAll("[data-cancel-res]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const code = btn.dataset.cancelRes;
+          const res = await fetch(`/api/reservations/${encodeURIComponent(code)}/cancel`, { method: "PATCH" });
+          if (res.ok) loadAdmin();
+        });
+      });
+
+      const orders = (data.recent_orders || []).filter((o) => {
+        if (!q) return true;
+        return [o.order_number, o.table_number, o.status, o.payment_status]
+          .some((f) => String(f || "").toLowerCase().includes(q));
+      });
+      document.getElementById("recent-orders").innerHTML = orders.length
+        ? `<table>
+            <thead><tr><th>Order</th><th>Table</th><th>Total</th><th>Status</th><th>Payment</th></tr></thead>
+            <tbody>
+              ${orders.map((o) => `
+                <tr>
+                  <td><strong>${escapeHtml(o.order_number)}</strong></td>
+                  <td>${escapeHtml(o.table_number)}</td>
+                  <td>${escapeHtml(sym)}${Number(o.total || 0).toFixed(2)}</td>
+                  <td><span class="pill ${escapeHtml(o.status)}">${escapeHtml(o.status)}</span></td>
+                  <td>${escapeHtml(o.payment_status || "PAY_AT_TABLE")}</td>
+                </tr>
+              `).join("")}
+            </tbody>
+          </table>`
+        : "<p class='muted'>No matching orders.</p>";
+
+      const menuItems = data.menu_items || [];
+      document.getElementById("menu-list").innerHTML = menuItems.length
+        ? menuItems.map((m) => `
+            <div class="row">
+              <div>
+                <strong>${escapeHtml(m.name)}</strong>
+                <div class="muted">${escapeHtml(sym)}${Number(m.price || 0).toFixed(2)} &bull; ${m.is_veg ? "Veg" : "Non-Veg"}</div>
+              </div>
+              <button type="button" class="btn btn-sm ${m.is_available ? "" : "btn-danger"}" data-toggle-id="${Number(m.id)}" data-next="${m.is_available ? "0" : "1"}">
+                ${m.is_available ? "Available" : "Unavailable"}
+              </button>
             </div>
-          </div>
-        `).join("")
-        : "<p style='color:#685242;'>No reservations yet.</p>";
+          `).join("")
+        : "<p class='muted'>No menu items loaded.</p>";
+
+      document.querySelectorAll("[data-toggle-id]").forEach((btn) => {
+        btn.addEventListener("click", async () => {
+          const id = btn.dataset.toggleId;
+          const is_available = btn.dataset.next === "1";
+          const res = await fetch(`/api/admin/menu/${id}/availability`, {
+            method: "PATCH",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ is_available }),
+          });
+          if (res.ok) loadAdmin();
+        });
+      });
     }
+
+    async function loadAdmin() {
+      const params = new URLSearchParams();
+      const df = document.getElementById("date-from").value;
+      const dt = document.getElementById("date-to").value;
+      if (df) params.set("date_from", df);
+      if (dt) params.set("date_to", dt);
+      const url = "/api/admin/summary" + (params.toString() ? `?${params.toString()}` : "");
+
+      const res = await fetch(url);
+      if (res.status === 401 || res.status === 403) {
+        window.location.href = "/login?next=/admin";
+        return;
+      }
+      if (!res.ok) return;
+      latestData = await res.json();
+      render();
+    }
+
+    document.getElementById("filter-form").addEventListener("submit", (e) => {
+      e.preventDefault();
+      loadAdmin();
+    });
+    document.getElementById("search-input").addEventListener("input", render);
+    document.getElementById("btn-reset").addEventListener("click", () => {
+      document.getElementById("date-from").value = "";
+      document.getElementById("date-to").value = "";
+      document.getElementById("search-input").value = "";
+      loadAdmin();
+    });
+    document.getElementById("btn-logout").addEventListener("click", async () => {
+      await fetch("/api/auth/logout", { method: "POST" });
+      window.location.href = "/login";
+    });
+
     loadAdmin();
   </script>
 </body>
