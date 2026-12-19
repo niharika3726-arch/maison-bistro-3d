@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maison Bistro — Manager &amp; Reservations Dashboard</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #f6efe4;
+      --card: #fffaf2;
+      --border: rgba(145, 108, 72, 0.25);
+      --text: #241812;
+      --muted: #685242;
+      --accent: #b95736;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Plus Jakarta Sans", sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      padding: 28px;
+    }
+    .container { max-width: 1180px; margin: 0 auto; }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-bottom: 24px;
+      padding-bottom: 14px;
+      border-bottom: 1px solid var(--border);
+    }
+    h1 { font-family: "Cormorant Garamond", serif; font-size: 36px; margin: 0; }
+    a.back { color: var(--accent); text-decoration: none; font-weight: 600; font-size: 13.5px; }
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 16px;
+      margin-bottom: 26px;
+    }
+    .kpi-card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 16px;
+      padding: 18px 20px;
+    }
+    .kpi-label { font-size: 12px; font-weight: 700; text-transform: uppercase; color: var(--muted); }
+    .kpi-value { font-family: "Cormorant Garamond", serif; font-size: 34px; font-weight: 700; margin-top: 4px; }
+    .panels {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 20px;
+    }
+    .panel {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 22px;
+    }
+    .panel h2 { font-family: "Cormorant Garamond", serif; font-size: 26px; margin: 0 0 14px; }
+    .row {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 10px 0;
+      border-bottom: 1px dashed var(--border);
+      font-size: 13.5px;
+    }
+    .row:last-child { border-bottom: none; }
+    @media (max-width: 820px) { .panels { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <div class="topbar">
+      <div>
+        <a href="/" class="back">&larr; Back to Maison Bistro</a>
+        <h1>Manager &amp; Reservations Dashboard</h1>
+      </div>
+      <a href="/kitchen" class="back">Open Kitchen Display &rarr;</a>
+    </div>
+
+    <div class="kpi-grid" id="kpi-grid"></div>
+
+    <div class="panels">
+      <div class="panel">
+        <h2>Top Ordered Dishes</h2>
+        <div id="top-dishes"></div>
+      </div>
+      <div class="panel">
+        <h2>Table Reservations</h2>
+        <div id="reservations-list"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    async function loadAdmin() {
+      const res = await fetch("/api/admin/summary");
+      const data = await res.json();
+
+      document.getElementById("kpi-grid").innerHTML = `
+        <div class="kpi-card"><div class="kpi-label">Total Revenue</div><div class="kpi-value">$${Number(data.total_revenue).toFixed(2)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Confirmed Orders</div><div class="kpi-value">${data.total_orders}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Average Check</div><div class="kpi-value">$${Number(data.avg_check).toFixed(2)}</div></div>
+        <div class="kpi-card"><div class="kpi-label">Reservations</div><div class="kpi-value">${data.reservations.length}</div></div>
+      `;
+
+      document.getElementById("top-dishes").innerHTML = data.top_dishes.length
+        ? data.top_dishes.map((d) => `<div class="row"><span>${d.item_name}</span><strong>${d.total_qty} sold</strong></div>`).join("")
+        : "<p style='color:#685242;'>No orders recorded yet.</p>";
+
+      document.getElementById("reservations-list").innerHTML = data.reservations.length
+        ? data.reservations.map((r) => `
+          <div class="row">
+            <div>
+              <strong>${r.guest_name}</strong> (${r.party_size} guests) &bull; ${r.seating_preference}
+              <div style="font-size:12px;color:#685242;">${r.reservation_date} at ${r.reservation_time} &bull; ${r.confirmation_code}</div>
+            </div>
+          </div>
+        `).join("")
+        : "<p style='color:#685242;'>No reservations yet.</p>";
+    }
+    loadAdmin();
+  </script>
+</body>
+</html>

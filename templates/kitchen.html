@@ -1,0 +1,214 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maison Bistro — Live Kitchen Display</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #17100c;
+      --card: #241913;
+      --border: rgba(226, 179, 114, 0.24);
+      --text: #faf2e6;
+      --muted: #cab8a4;
+      --gold: #d6a65c;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: "Plus Jakarta Sans", sans-serif;
+      background: radial-gradient(circle at top right, #2e1d15, var(--bg));
+      color: var(--text);
+      min-height: 100vh;
+      padding: 28px;
+    }
+    .topbar {
+      max-width: 1200px;
+      margin: 0 auto 28px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 16px;
+      padding-bottom: 16px;
+      border-bottom: 1px solid var(--border);
+    }
+    .title {
+      font-family: "Cormorant Garamond", serif;
+      font-size: 36px;
+      margin: 0;
+    }
+    .ws-pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 14px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.08);
+      font-size: 13px;
+      font-weight: 600;
+    }
+    .ws-dot {
+      width: 9px;
+      height: 9px;
+      border-radius: 50%;
+      background: #4cd97b;
+      box-shadow: 0 0 10px #4cd97b;
+    }
+    .grid {
+      max-width: 1200px;
+      margin: 0 auto;
+      display: grid;
+      grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+      gap: 18px;
+    }
+    .ticket {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 18px;
+      padding: 20px;
+      display: flex;
+      flex-direction: column;
+      gap: 12px;
+      box-shadow: 0 16px 36px rgba(0, 0, 0, 0.32);
+    }
+    .ticket-head {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 11.5px;
+      font-weight: 700;
+      letter-spacing: 0.05em;
+    }
+    .badge.CONFIRMED { background: rgba(214, 166, 92, 0.2); color: #f6c978; }
+    .badge.PREPARING { background: rgba(235, 118, 60, 0.25); color: #ff9c66; }
+    .badge.SERVED { background: rgba(76, 217, 123, 0.2); color: #6ee798; }
+    .items {
+      border-top: 1px dashed var(--border);
+      border-bottom: 1px dashed var(--border);
+      padding: 12px 0;
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      font-size: 14px;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+    }
+    button {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: rgba(255, 255, 255, 0.08);
+      color: var(--text);
+      font-family: inherit;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button.primary {
+      background: var(--gold);
+      color: #1f140d;
+      border-color: var(--gold);
+    }
+    a.back {
+      color: var(--gold);
+      text-decoration: none;
+      font-size: 13.5px;
+      font-weight: 600;
+    }
+  </style>
+</head>
+<body>
+  <div class="topbar">
+    <div>
+      <a href="/" class="back">&larr; Back to Maison Bistro</a>
+      <h1 class="title">Live Kitchen Display</h1>
+    </div>
+    <div class="ws-pill">
+      <span class="ws-dot" id="ws-dot"></span>
+      <span id="ws-status">Connecting WebSocket...</span>
+    </div>
+  </div>
+
+  <div class="grid" id="tickets-grid"></div>
+
+  <script>
+    const ordersMap = new Map();
+
+    function renderOrders() {
+      const grid = document.getElementById("tickets-grid");
+      const list = Array.from(ordersMap.values()).sort((a, b) => b.id - a.id);
+      if (!list.length) {
+        grid.innerHTML = "<p style='color:#cab8a4;'>No active orders yet. Place an order from any table to see it appear live.</p>";
+        return;
+      }
+      grid.innerHTML = list.map((o) => `
+        <div class="ticket">
+          <div class="ticket-head">
+            <div>
+              <strong>${o.order_number}</strong> &bull; ${o.table_number}
+              <div style="font-size:12px;color:#cab8a4;">Total: $${Number(o.total).toFixed(2)}</div>
+            </div>
+            <span class="badge ${o.status}">${o.status}</span>
+          </div>
+          <div class="items">
+            ${(o.items || []).map((i) => `<div><strong>${i.quantity}&times;</strong> ${i.item_name}</div>`).join("")}
+          </div>
+          <div class="actions">
+            <button type="button" onclick="setStatus('${o.order_number}', 'PREPARING')">Preparing</button>
+            <button type="button" class="primary" onclick="setStatus('${o.order_number}', 'SERVED')">Mark Served</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    async function loadInitial() {
+      const res = await fetch("/api/kitchen/orders");
+      const data = await res.json();
+      (data.orders || []).forEach((o) => ordersMap.set(o.order_number, o));
+      renderOrders();
+    }
+
+    async function setStatus(orderNumber, status) {
+      await fetch(`/api/orders/${encodeURIComponent(orderNumber)}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ status }),
+      });
+    }
+
+    function connectWs() {
+      const proto = window.location.protocol === "https:" ? "wss:" : "ws:";
+      const ws = new WebSocket(`${proto}//${window.location.host}/ws/kitchen`);
+      ws.onopen = () => {
+        document.getElementById("ws-status").textContent = "Live WebSocket Connected";
+      };
+      ws.onmessage = (evt) => {
+        const msg = JSON.parse(evt.data);
+        if (msg.order) {
+          ordersMap.set(msg.order.order_number, msg.order);
+          renderOrders();
+        }
+      };
+      ws.onclose = () => {
+        document.getElementById("ws-status").textContent = "Reconnecting...";
+        setTimeout(connectWs, 2000);
+      };
+    }
+
+    loadInitial();
+    connectWs();
+  </script>
+</body>
+</html>

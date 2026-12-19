@@ -1,0 +1,391 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Maison Bistro — 3D Gastronomy &amp; Artisan Bakery</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,500;0,600;0,700;1,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+    rel="stylesheet"
+  />
+  <link rel="stylesheet" href="/static/css/styles.css?v=6" />
+  <script src="https://cdn.jsdelivr.net/npm/three@0.160.0/build/three.min.js" defer></script>
+  <script src="https://cdn.jsdelivr.net/npm/qrcodejs@1.0.0/qrcode.min.js" defer></script>
+  <script src="/static/js/scene3d.js?v=6" defer></script>
+  <script src="/static/js/app.js?v=6" defer></script>
+</head>
+<body>
+  <!-- Dynamic Sunset Scroll Atmosphere Layer -->
+  <div id="sunset-atmosphere" aria-hidden="true">
+    <div id="sunset-sun-glow"></div>
+  </div>
+
+  <!-- Top Navigation -->
+  <header class="navbar" id="navbar">
+    <a href="#experience" class="brand">
+      <span class="brand-crest">M</span>
+      <span class="brand-name">MAISON BISTRO</span>
+    </a>
+
+    <nav class="nav-links">
+      <a href="#experience">Home</a>
+      <a href="#about">About Us</a>
+      <a href="#menu">E-Menu Book</a>
+      <a href="#table-cart">Table Cart (<span id="nav-cart-count">0</span>)</a>
+    </nav>
+
+    <div class="nav-actions">
+      <button type="button" class="btn btn-ghost" id="btn-open-qr">QR E-Menu</button>
+      <a href="/kitchen" target="_blank" class="btn btn-ghost">Kitchen</a>
+      <a href="/admin" target="_blank" class="btn btn-ghost">Admin</a>
+      <button type="button" class="btn btn-ghost" id="btn-view-orders">Orders</button>
+      <button type="button" class="btn btn-primary" id="btn-open-reserve">Book a Table</button>
+    </div>
+  </header>
+
+  <!-- SECTION 1: HERO & SUNSET SCROLL EXPERIENCE -->
+  <section id="experience" class="hero-section">
+    <div class="hero-grid">
+      <div class="hero-copy">
+        <div class="eyebrow">Michelin Recommended // Paris &bull; 2026</div>
+        <h1 class="hero-title">
+          MAISON<br />BISTRO
+        </h1>
+        <p class="hero-subtitle">
+          A Cinematic 3D Gastronomy &amp; Artisan Bakery Experience
+        </p>
+        <p class="hero-desc">
+          Scroll to watch the bistro transition from sunlit morning espresso to warm
+          sunset terracotta and candlelit evening dining. Scan your table&rsquo;s QR code
+          for the live E-Menu and build your order directly on your oak dining table.
+        </p>
+
+        <div class="hero-cta-row">
+          <button type="button" class="btn btn-primary btn-lg" id="btn-hero-reserve">
+            Reserve a Table
+          </button>
+          <a href="#menu" class="btn btn-outline btn-lg">
+            Explore Interactive E-Menu &rarr;
+          </a>
+        </div>
+
+        <div class="hero-pills">
+          <span class="info-pill">&#9733; 4.9 / 5 &bull; 2.4k Reviews</span>
+          <span class="info-pill">Open Daily 08:00 &ndash; 22:30</span>
+          <span class="info-pill" id="hero-table-badge">Table 14 Active</span>
+        </div>
+      </div>
+
+      <div class="hero-3d-stage" id="hero-3d-stage">
+        <img src="/static/images/hero-feast.jpg" alt="Maison Bistro 3D Gastronomy" class="hero-feast-img" id="hero-feast-img" />
+        <div class="hero-sunset-tint" id="hero-sunset-tint"></div>
+        <canvas id="hero-3d-canvas"></canvas>
+        <div class="floating-callout callout-top">
+          <span class="dot"></span>
+          <span>Live 3D Scene &bull; Sunset Lit</span>
+        </div>
+        <div class="floating-callout callout-bottom">
+          <span>P&eacute;rigord Truffle Tagliatelle &bull; Stone-Milled Sourdough</span>
+        </div>
+      </div>
+    </div>
+
+    <!-- Sunset Scroll Checkpoint Strip -->
+    <div class="sunset-checkpoints">
+      <div class="checkpoint active" data-scroll="0">
+        <strong>0% &bull; Morning</strong>
+        <span>Warm Cream &amp; Espresso</span>
+      </div>
+      <div class="checkpoint" data-scroll="0.35">
+        <strong>35% &bull; Afternoon</strong>
+        <span>Golden Wheat &amp; Olive</span>
+      </div>
+      <div class="checkpoint" data-scroll="0.68">
+        <strong>68% &bull; Sunset Hour</strong>
+        <span>Terracotta &amp; Amber Glow</span>
+      </div>
+      <div class="checkpoint" data-scroll="1">
+        <strong>100% &bull; Candlelight</strong>
+        <span>Deep Espresso &amp; Hearth</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 1.5: ABOUT US -->
+  <section id="about" class="about-section">
+    <div class="about-grid">
+      <div class="about-story">
+        <div class="eyebrow">About Us &bull; Est. 1998</div>
+        <h2 class="section-title">Slow Craft, Wood Fire &amp; Parisian Warmth</h2>
+        <p class="about-lead">
+          Born in a sunlit corner of Le Marais, Maison Bistro brings together an early-morning
+          artisan boulangerie and an intimate wood-fired dining room. Every loaf is fermented for
+          48 hours with stone-milled organic flour, and every evening plate is finished over
+          seasoned oak and cherrywood embers.
+        </p>
+        <div class="about-stats">
+          <div class="stat-box">
+            <strong>48 hrs</strong>
+            <span>Wild Levain Fermentation</span>
+          </div>
+          <div class="stat-box">
+            <strong>24+</strong>
+            <span>Seasonal Chef Plates</span>
+          </div>
+          <div class="stat-box">
+            <strong>100%</strong>
+            <span>Single-Origin &amp; Local Farms</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="about-pillars">
+        <div class="pillar-card">
+          <h4>Stone-Milled Boulangerie</h4>
+          <p>Laminated Normandy butter croissants and hearth-baked country sourdough pulled warm from the oven every hour.</p>
+        </div>
+        <div class="pillar-card">
+          <h4>Oak &amp; Cherrywood Hearth</h4>
+          <p>Our open kitchen cooks wild sea bass, dry-aged cuts, and handmade truffle pasta over live wood embers.</p>
+        </div>
+        <div class="pillar-card">
+          <h4>Tabletop QR E-Menu</h4>
+          <p>Scan the brass QR tent at your table to browse dishes, see them plated in real time, and settle your check seamlessly.</p>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 2: 3D BOOK-FLIP E-MENU WITH CSS PAGE CURL & CATEGORY BACKGROUNDS -->
+  <section id="menu" class="menu-section theme-starters">
+    <div class="menu-bg-overlay" id="menu-bg-overlay"></div>
+
+    <div class="section-header">
+      <div class="eyebrow">QR E-Menu &bull; Interactive Culinary Volume</div>
+      <h2 class="section-title">The Tasting &amp; Bakery Book</h2>
+      <p class="section-subtitle">
+        Flip through 24 curated dishes across 4 chapters. Each chapter shifts the room&rsquo;s atmosphere and plates directly onto your oak table.
+      </p>
+    </div>
+
+    <div class="category-tabs" id="category-tabs" role="tablist"></div>
+
+    <div class="book-stage">
+      <button type="button" class="book-nav-btn prev" id="btn-prev-page" aria-label="Previous category">
+        &lsaquo;
+      </button>
+
+      <div class="book-wrapper" id="book-wrapper">
+        <div class="book-spine"></div>
+
+        <div class="book-page book-page-left" id="book-page-left">
+          <div class="page-inner" id="left-page-content"></div>
+        </div>
+
+        <div class="book-page book-page-right" id="book-page-right">
+          <div class="page-inner" id="right-page-content"></div>
+        </div>
+
+        <div class="flip-leaf" id="flip-leaf" aria-hidden="true">
+          <div class="flip-face flip-front">
+            <div class="page-curl-corner"></div>
+            <div class="page-curl-shadow"></div>
+            <div class="flip-preview" id="flip-front-preview"></div>
+          </div>
+          <div class="flip-face flip-back">
+            <div class="page-curl-corner"></div>
+            <div class="page-curl-shadow"></div>
+            <div class="flip-preview" id="flip-back-preview"></div>
+          </div>
+        </div>
+      </div>
+
+      <button type="button" class="book-nav-btn next" id="btn-next-page" aria-label="Next category">
+        &rsaquo;
+      </button>
+    </div>
+  </section>
+
+  <!-- SECTION 3: PHOTOREALISTIC 3D OAK DINING TABLE CART & LIVE PAPER CHECK -->
+  <section id="table-cart" class="cart-section">
+    <div class="section-header">
+      <div class="eyebrow" id="cart-table-eyebrow">Table 14 &bull; Live Order Surface</div>
+      <h2 class="section-title">Your Dining Table &amp; Bill</h2>
+      <p class="section-subtitle">
+        Every dish you order appears plated on your oak table. Drag to tilt the 3D view, adjust quantities directly, and settle your check.
+      </p>
+    </div>
+
+    <div class="table-checkout-grid">
+      <div class="table-viewport-card">
+        <div class="table-toolbar">
+          <span class="table-badge">Interactive 3D Oak Table &bull; Drag to Tilt</span>
+          <button type="button" class="btn btn-sm btn-ghost" id="btn-clear-table">
+            Clear Table
+          </button>
+        </div>
+
+        <div class="pairing-bar hidden" id="pairing-bar"></div>
+        <div class="table-canvas-wrap table-photo-stage" id="table-3d-stage">
+          <div class="table-perspective-plane" id="table-perspective-plane">
+            <img
+              src="/static/images/table-backdrop.jpg"
+              alt="Oak Bistro Dining Table"
+              class="table-oak-backdrop"
+            />
+            <div class="table-plates-layer" id="table-plates-layer"></div>
+          </div>
+
+          <div class="table-empty-state" id="table-empty-state">
+            <div class="empty-plate-icon">&#127869;</div>
+            <h3>Your Oak Table is Ready</h3>
+            <p>Add dishes from the E-Menu Book above to see them plated here.</p>
+            <a href="#menu" class="btn btn-primary btn-sm">Browse E-Menu</a>
+          </div>
+        </div>
+      </div>
+
+      <aside class="paper-check-wrap">
+        <div class="paper-check" id="paper-check">
+          <div class="check-crest">M</div>
+          <div class="check-brand">MAISON BISTRO</div>
+          <div class="check-meta"><span id="check-table-label">TABLE 14</span> &bull; CHECK #<span id="check-number">2408</span></div>
+          <div class="check-divider"></div>
+
+          <div class="check-items" id="check-items"></div>
+
+          <div class="check-divider"></div>
+
+          <div class="check-totals">
+            <div class="check-row">
+              <span>Subtotal</span>
+              <span id="check-subtotal">$0.00</span>
+            </div>
+            <div class="check-row">
+              <span>Tax (8.5%)</span>
+              <span id="check-tax">$0.00</span>
+            </div>
+          </div>
+
+          <div class="tip-selector">
+            <div class="tip-label">Gratuity</div>
+            <div class="tip-pills">
+              <button type="button" class="tip-pill" data-tip="15">15%</button>
+              <button type="button" class="tip-pill active" data-tip="18">18%</button>
+              <button type="button" class="tip-pill" data-tip="20">20%</button>
+              <button type="button" class="tip-pill" data-tip="custom">Custom</button>
+            </div>
+            <div class="custom-tip-row hidden" id="custom-tip-row">
+              <label for="custom-tip-input">Custom %</label>
+              <input type="number" id="custom-tip-input" min="0" max="100" value="18" />
+            </div>
+          </div>
+
+          <div class="check-divider"></div>
+          <div class="check-grand-total">
+            <span>TOTAL</span>
+            <span id="check-total">$0.00</span>
+          </div>
+
+          <button type="button" class="btn btn-gold btn-block" id="btn-place-order">
+            Place Order &amp; Pay &rarr;
+          </button>
+
+          <div class="check-status hidden" id="check-status"></div>
+          <button type="button" class="btn btn-outline btn-sm btn-block hidden" id="btn-print-check" style="margin-top:8px;">Print Receipt</button>
+        </div>
+      </aside>
+    </div>
+  </section>
+
+  <!-- QR E-Menu Modal -->
+  <div class="modal-backdrop hidden" id="qr-modal">
+    <div class="modal-card qr-modal-card">
+      <div class="modal-header">
+        <h3>Table QR E-Menu</h3>
+        <button type="button" class="modal-close" id="btn-close-qr">&times;</button>
+      </div>
+      <p class="qr-desc">
+        Guests scan this QR code at their table to open the live Maison Bistro E-Menu linked directly to their table number.
+      </p>
+      <div class="qr-controls">
+        <label for="qr-table-select">Select Table:</label>
+        <select id="qr-table-select">
+          <option value="table-1">Table 1</option>
+          <option value="table-4">Table 4</option>
+          <option value="table-7">Table 7</option>
+          <option value="table-14" selected>Table 14</option>
+          <option value="table-20">Table 20</option>
+        </select>
+      </div>
+      <div class="qr-box-wrap">
+        <div id="qr-code-container"></div>
+        <div class="qr-url-preview" id="qr-url-preview"></div>
+      </div>
+      <div class="qr-actions">
+        <button type="button" class="btn btn-outline btn-sm" id="btn-copy-qr-url">Copy E-Menu Link</button>
+        <a href="#" id="btn-download-qr-svg" class="btn btn-outline btn-sm" target="_blank">Download Print SVG</a>
+        <button type="button" class="btn btn-primary btn-sm" id="btn-switch-table">Open This Table&rsquo;s E-Menu</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Reservation Modal -->
+  <div class="modal-backdrop hidden" id="reserve-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Reserve a Table at Maison Bistro</h3>
+        <button type="button" class="modal-close" id="btn-close-reserve">&times;</button>
+      </div>
+      <form id="reserve-form" class="modal-form">
+        <div class="form-row">
+          <label>Guest Name
+            <input type="text" name="guest_name" required placeholder="Camille Laurent" />
+          </label>
+          <label>Email
+            <input type="email" name="guest_email" required placeholder="camille@example.com" />
+          </label>
+        </div>
+        <div class="form-row">
+          <label>Party Size
+            <input type="number" name="party_size" min="1" max="16" value="2" required />
+          </label>
+          <label>Date
+            <input type="date" name="reservation_date" required />
+          </label>
+          <label>Time
+            <input type="time" name="reservation_time" value="19:30" required />
+          </label>
+        </div>
+        <label>Seating Preference
+          <select name="seating_preference">
+            <option value="Oak Dining Room">Oak Dining Room</option>
+            <option value="Sunset Terrace">Sunset Terrace</option>
+            <option value="Chef's Wood-Fired Counter">Chef's Wood-Fired Counter</option>
+          </select>
+        </label>
+        <label>Special Requests
+          <textarea name="special_requests" rows="2" placeholder="Allergies, celebration, wine pairing..."></textarea>
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">Confirm Reservation</button>
+        <div class="form-feedback hidden" id="reserve-feedback"></div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Orders History Modal -->
+  <div class="modal-backdrop hidden" id="orders-modal">
+    <div class="modal-card">
+      <div class="modal-header">
+        <h3>Recent Confirmed Orders (SQLite)</h3>
+        <button type="button" class="modal-close" id="btn-close-orders">&times;</button>
+      </div>
+      <div id="orders-list" class="orders-list"></div>
+    </div>
+  </div>
+
+  <div class="toast hidden" id="toast"></div>
+</body>
+</html>
