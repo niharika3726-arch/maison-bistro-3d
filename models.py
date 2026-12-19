@@ -26,7 +26,7 @@ class OrderStatusUpdateRequest(BaseModel):
 
 class ReservationCreateRequest(BaseModel):
     guest_name: str = Field(..., min_length=2, max_length=100)
-    guest_email: str = Field(..., min_length=5, max_length=120)
+    guest_phone: str = Field(..., min_length=7, max_length=25)
     party_size: int = Field(..., ge=1, le=16)
     reservation_date: str = Field(..., min_length=8, max_length=20)
     reservation_time: str = Field(..., min_length=3, max_length=20)

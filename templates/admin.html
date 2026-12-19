@@ -122,6 +122,10 @@
             <div>
               <strong>${r.guest_name}</strong> (${r.party_size} guests) &bull; ${r.seating_preference}
               <div style="font-size:12px;color:#685242;">${r.reservation_date} at ${r.reservation_time} &bull; ${r.confirmation_code}</div>
+              <div style="font-size:12px;margin-top:3px;">
+                &#128222; ${r.guest_phone || "No phone"}
+                ${r.guest_phone ? `&bull; <a href="https://wa.me/${r.guest_phone.replace(/\D/g, '')}" target="_blank" style="color:#1b8a46;font-weight:600;text-decoration:none;">Message on WhatsApp</a>` : ""}
+              </div>
             </div>
           </div>
         `).join("")

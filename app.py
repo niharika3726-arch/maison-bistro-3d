@@ -3,6 +3,7 @@ import hmac
 import io
 import os
 import secrets
+from urllib.parse import quote
 from contextlib import asynccontextmanager
 from pathlib import Path
 from typing import Any, Dict, List, Optional
@@ -23,6 +24,7 @@ from models import (
 BASE_DIR = Path(__file__).resolve().parent
 TAX_RATE = 0.085
 SIGNING_SECRET = os.getenv("MAISON_HMAC_SECRET", "maison-bistro-2026-hmac-secret")
+WHATSAPP_NUMBER = os.getenv("MAISON_WHATSAPP_NUMBER", "919999999999")
 
 
 def sign_table(session_id: str) -> str:
@@ -138,6 +140,15 @@ async def home():
 async def kitchen_dashboard():
     html = (BASE_DIR / "templates" / "kitchen.html").read_text(encoding="utf-8")
     return HTMLResponse(content=html)
+
+
+@app.get("/api/config")
+async def get_config():
+    greeting = quote("Hi Maison Bistro! I'd like to ask about table availability or the menu.")
+    return {
+        "whatsapp_number": WHATSAPP_NUMBER,
+        "whatsapp_url": f"https://wa.me/{WHATSAPP_NUMBER}?text={greeting}",
+    }
 
 
 @app.get("/api/health")
@@ -530,7 +541,7 @@ async def create_reservation(payload: ReservationCreateRequest):
     cur.execute(
         """
         INSERT INTO reservations (
-            guest_name, guest_email, party_size,
+            guest_name, guest_phone, party_size,
             reservation_date, reservation_time,
             seating_preference, special_requests, confirmation_code
         )
@@ -538,7 +549,7 @@ async def create_reservation(payload: ReservationCreateRequest):
         """,
         (
             payload.guest_name,
-            payload.guest_email,
+            payload.guest_phone,
             payload.party_size,
             payload.reservation_date,
             payload.reservation_time,
@@ -553,4 +564,16 @@ async def create_reservation(payload: ReservationCreateRequest):
         cur.execute("SELECT * FROM reservations WHERE id = ?", (res_id,)).fetchone()
     )
     conn.close()
-    return {"reservation": reservation}
+    wa_msg = quote(
+        f"Hello Maison Bistro! I reserved a table.\n"
+        f"Code: {code}\n"
+        f"Name: {payload.guest_name}\n"
+        f"Phone: {payload.guest_phone}\n"
+        f"Guests: {payload.party_size}\n"
+        f"Date: {payload.reservation_date} at {payload.reservation_time}\n"
+        f"Seating: {payload.seating_preference}"
+    )
+    return {
+        "reservation": reservation,
+        "whatsapp_url": f"https://wa.me/{WHATSAPP_NUMBER}?text={wa_msg}",
+    }

@@ -82,7 +82,7 @@ def init_db() -> None:
         CREATE TABLE IF NOT EXISTS reservations (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             guest_name TEXT NOT NULL,
-            guest_email TEXT NOT NULL,
+            guest_phone TEXT NOT NULL DEFAULT '',
             party_size INTEGER NOT NULL,
             reservation_date TEXT NOT NULL,
             reservation_time TEXT NOT NULL,
@@ -199,6 +199,10 @@ def init_db() -> None:
             """,
             menu_seed,
         )
+
+    res_cols = [r["name"] for r in cur.execute("PRAGMA table_info(reservations)").fetchall()]
+    if "guest_phone" not in res_cols:
+        cur.execute("ALTER TABLE reservations ADD COLUMN guest_phone TEXT NOT NULL DEFAULT ''")
 
     conn.commit()
     conn.close()

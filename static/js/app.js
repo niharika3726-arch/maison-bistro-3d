@@ -20,6 +20,7 @@
     cart: { items: [], subtotal: 0, tax: 0, item_count: 0, check_number: 2408 },
     tipPercent: 18,
     tableSig: TABLE_INFO.sig,
+    whatsappNumber: "919999999999",
   };
 
   let hero3d = null;
@@ -392,6 +393,23 @@
       .join("");
   }
 
+  async function loadAppConfig() {
+    try {
+      const res = await fetch("/api/config");
+      if (!res.ok) return;
+      const cfg = await res.json();
+      if (cfg.whatsapp_number) {
+        state.whatsappNumber = cfg.whatsapp_number;
+      }
+      const fab = document.getElementById("whatsapp-fab");
+      if (fab && cfg.whatsapp_url) {
+        fab.href = cfg.whatsapp_url;
+      }
+    } catch (err) {
+      console.warn("Config fetch failed:", err);
+    }
+  }
+
   async function loadMenu() {
     try {
       const res = await fetch("/api/menu");
@@ -602,6 +620,17 @@
         statusEl.textContent = `Order ${data.order.order_number} confirmed & sent to Kitchen! Total: $${data.order.total.toFixed(2)}`;
         statusEl.classList.remove("hidden");
         document.getElementById("btn-print-check").classList.remove("hidden");
+        const waOrderBtn = document.getElementById("btn-whatsapp-order");
+        if (waOrderBtn) {
+          const itemLines = (data.order.items || [])
+            .map((i) => `${i.quantity}x ${i.item_name}`)
+            .join(", ");
+          const msg = encodeURIComponent(
+            `Hello Maison Bistro! Order ${data.order.order_number} (${data.order.table_number}): ${itemLines}. Total: $${data.order.total.toFixed(2)}`
+          );
+          waOrderBtn.href = `https://wa.me/${state.whatsappNumber}?text=${msg}`;
+          waOrderBtn.classList.remove("hidden");
+        }
         showToast(`Order ${data.order.order_number} sent to live Kitchen`);
       } else {
         showToast(data.detail || "Order failed");
@@ -694,7 +723,7 @@
       const data = await res.json();
       const fb = document.getElementById("reserve-feedback");
       if (res.ok) {
-        fb.textContent = `Confirmed! Code ${data.reservation.confirmation_code} for ${data.reservation.guest_name}.`;
+        fb.innerHTML = `Confirmed! Code <strong>${data.reservation.confirmation_code}</strong> for ${data.reservation.guest_name} (${data.reservation.guest_phone}).<br/><a class="wa-inline-link" href="${data.whatsapp_url}" target="_blank" rel="noopener noreferrer">Send Confirmation on WhatsApp &rarr;</a>`;
         fb.classList.remove("hidden");
         e.target.reset();
       }
@@ -806,6 +835,7 @@
     bindModals();
 
     await ensureTableSignature();
+    await loadAppConfig();
     await loadMenu();
     await loadCart();
   });
