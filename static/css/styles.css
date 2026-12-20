@@ -1882,3 +1882,61 @@ html, body {
 .cancel-form input {
   flex: 1 1 150px;
 }
+/* Mobile responsive fix */
+@media (max-width: 768px) {
+
+    #menu {
+        width: 100%;
+        padding: 25px 12px;
+        box-sizing: border-box;
+    }
+
+    #book-wrapper,
+    .book-wrapper {
+        width: 100%;
+        max-width: 100%;
+        min-width: 0;
+        height: auto;
+        display: flex;
+        flex-direction: column;
+    }
+
+    #left-page-content,
+    #right-page-content {
+        width: 100%;
+        min-width: 0;
+        height: auto;
+        padding: 15px;
+        box-sizing: border-box;
+    }
+
+    #menu h4 {
+        font-size: 18px;
+        overflow-wrap: break-word;
+    }
+
+    #menu p {
+        font-size: 14px;
+        line-height: 1.5;
+    }
+
+    .category-tabs {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 8px;
+    }
+
+    .hero-grid {
+        grid-template-columns: 1fr;
+    }
+
+    .modal-card {
+        width: 94%;
+        max-height: 90dvh;
+        overflow-y: auto;
+    }
+
+    .form-row {
+        grid-template-columns: 1fr;
+    }
+}
