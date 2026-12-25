@@ -2049,3 +2049,300 @@ html, body {
         border-radius: 12px;
     }
 }
+/* RESTORE 3D BOOK ON TABLETS AND MOBILE */
+
+@media screen and (max-width: 1100px) {
+
+  #menu {
+    padding: 35px 10px !important;
+    width: 100%;
+  }
+
+  #menu .book-stage {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 12px !important;
+    width: 100%;
+  }
+
+  #menu #book-wrapper {
+    display: grid !important;
+    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+    grid-template-rows: minmax(0, 1fr) !important;
+    grid-column: 1 / -1;
+    grid-row: 1;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: clamp(400px, 70svh, 600px) !important;
+    padding: 6px !important;
+    position: relative !important;
+    perspective: 2400px !important;
+    background: linear-gradient(
+      135deg, #4b3222, #2b1a10
+    ) !important;
+    border-radius: 16px !important;
+    box-shadow: 0 20px 45px rgba(0,0,0,0.35) !important;
+  }
+
+  /* Restore both book pages */
+
+  #menu #book-page-left,
+  #menu #book-page-right {
+    display: block !important;
+    width: 100% !important;
+    min-width: 0 !important;
+    min-height: 0 !important;
+    height: 100% !important;
+    padding: clamp(7px, 2vw, 20px) !important;
+    overflow: hidden !important;
+    color: #241812 !important;
+    overflow-wrap: anywhere;
+  }
+
+  #menu #book-page-left {
+    grid-column: 1;
+    grid-row: 1;
+    background: linear-gradient(
+      90deg, #f8f1e4, #fcf7ee, #efe3d0
+    ) !important;
+    border-radius: 12px 3px 3px 12px !important;
+  }
+
+  #menu #book-page-right {
+    grid-column: 2;
+    grid-row: 1;
+    background: linear-gradient(
+      270deg, #f8f1e4, #fcf7ee, #efe3d0
+    ) !important;
+    border-radius: 3px 12px 12px 3px !important;
+  }
+
+  /* Restore centre book spine */
+
+  #menu .book-spine {
+    display: block !important;
+    position: absolute;
+    left: 50%;
+    top: 6px;
+    bottom: 6px;
+    width: 18px;
+    transform: translateX(-50%);
+    z-index: 5;
+    pointer-events: none;
+  }
+
+  /* Restore 3D page animation */
+
+  #menu .flip-leaf {
+    display: block !important;
+    top: 6px;
+    bottom: 6px;
+    left: 50%;
+    width: calc(50% - 6px);
+  }
+
+  #menu .flip-face {
+    padding: 12px;
+    overflow-wrap: anywhere;
+  }
+
+  /* Scroll inside book pages */
+
+  #menu #left-page-content,
+  #menu #right-page-content {
+    display: block !important;
+    width: 100% !important;
+    height: 100% !important;
+    max-height: 100% !important;
+    padding: 0 !important;
+    overflow-y: auto !important;
+    overflow-x: hidden !important;
+    scrollbar-width: thin;
+  }
+
+  /* Chapter typography */
+
+  #menu .chapter-title {
+    font-size: clamp(20px, 5vw, 36px);
+    line-height: 1.1;
+  }
+
+  #menu .chapter-badge {
+    font-size: 10px;
+    padding: 4px 7px;
+  }
+
+  #menu .chapter-desc,
+  #menu .chapter-subtitle {
+    font-size: 13px;
+    line-height: 1.5;
+    margin-bottom: 12px;
+  }
+
+  /* Chef's highlight */
+
+  #menu .featured-dish-box {
+    padding: 9px;
+    border-radius: 12px;
+  }
+
+  #menu .featured-dish-box h4 {
+    font-size: clamp(16px, 3vw, 22px);
+  }
+
+  #menu .featured-dish-box p {
+    font-size: 13px;
+  }
+
+  #menu .featured-footer {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  /* Food items */
+
+  #menu .dish-list {
+    display: flex !important;
+    flex-direction: column !important;
+    gap: 10px !important;
+  }
+
+  #menu .dish-row {
+    display: grid !important;
+    grid-template-columns: auto minmax(0, 1fr) !important;
+    padding: 10px !important;
+    gap: 8px !important;
+    border-radius: 12px;
+    min-width: 0;
+  }
+
+  #menu .dish-thumb {
+    width: 50px !important;
+    height: 50px !important;
+    object-fit: contain;
+  }
+
+  #menu .dish-info {
+    min-width: 0;
+  }
+
+  #menu .dish-info h4 {
+    font-size: 18px !important;
+    line-height: 1.2;
+  }
+
+  #menu .dish-info p {
+    font-size: 13px !important;
+    line-height: 1.4;
+  }
+
+  #menu .dish-meta {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px;
+    font-size: 11px;
+  }
+
+  #menu .dish-actions {
+    grid-column: 1 / -1 !important;
+    display: flex !important;
+    flex-direction: row !important;
+    justify-content: space-between !important;
+    align-items: center;
+    flex-wrap: wrap;
+    gap: 6px;
+  }
+
+  #menu .dish-price {
+    font-size: 15px !important;
+  }
+
+  #menu .add-dish-btn {
+    padding: 8px 10px !important;
+    font-size: 13px !important;
+    min-height: 44px;
+    max-width: 100%;
+    white-space: normal;
+  }
+
+  /* Previous and next buttons */
+
+  #menu .book-nav-btn {
+    display: block !important;
+    position: static !important;
+    width: 46px;
+    height: 46px;
+  }
+
+  #menu .book-nav-btn.prev {
+    grid-column: 1;
+    grid-row: 2;
+    justify-self: end;
+  }
+
+  #menu .book-nav-btn.next {
+    grid-column: 2;
+    grid-row: 2;
+    justify-self: start;
+  }
+}
+
+/* Extra adjustments for mobile phones */
+
+@media screen and (max-width: 600px) {
+
+  #menu {
+    padding: 25px 6px !important;
+  }
+
+  #menu .category-tabs {
+    display: grid !important;
+    grid-template-columns: 1fr 1fr !important;
+    gap: 7px;
+  }
+
+  #menu .cat-tab {
+    font-size: 12px;
+    padding: 8px 4px;
+    min-height: 44px;
+  }
+
+  #menu .dish-row {
+    grid-template-columns: minmax(0, 1fr) !important;
+    padding: 7px !important;
+  }
+
+  #menu .dish-thumb {
+    width: 65px !important;
+    height: 65px !important;
+    justify-self: center;
+  }
+
+  #menu .dish-info {
+    grid-column: 1 !important;
+  }
+
+  #menu .dish-info h4 {
+    font-size: 16px !important;
+  }
+
+  #menu .featured-dish-box {
+    padding: 6px;
+  }
+
+  #menu .add-dish-btn {
+    width: 100%;
+    padding: 7px 3px !important;
+    font-size: 12px !important;
+  }
+
+  #menu .chapter-title {
+    font-size: 21px;
+  }
+
+  #menu .featured-label {
+    font-size: 10px;
+  }
+}
