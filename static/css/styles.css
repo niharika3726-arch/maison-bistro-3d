@@ -2882,3 +2882,17 @@ html, body {
   }
 
 }
+/* Hide E-Menu scrollbars while keeping scrolling */
+
+#menu #left-page-content,
+#menu #right-page-content {
+    scrollbar-width: none !important;
+    -ms-overflow-style: none !important;
+}
+
+#menu #left-page-content::-webkit-scrollbar,
+#menu #right-page-content::-webkit-scrollbar {
+    display: none !important;
+    width: 0 !important;
+    height: 0 !important;
+}
